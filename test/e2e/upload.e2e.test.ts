@@ -654,10 +654,10 @@ describeE2e('e2e upload flow', () => {
       // The uploader is ready for a new batch, and all shipped languages reach Uppy too.
       await openUpload.click()
       await guestName.fill('Another Guest')
-      await fileInput.setInputFiles([join(fixturesDir, 'wedding-program.pdf')])
+      await fileInput.setInputFiles([imagePath, join(fixturesDir, 'wedding-program.pdf')])
       await uploadDialog.getByTestId('start-upload').click()
       await browserExpect(page.getByTestId('upload-success')).toHaveText(
-        '✓1 file successfully addedShow in album×',
+        '✓2 files successfully addedShow in album×',
         { timeout: timeouts.outcome },
       )
       await browserExpect(uploadDialog).toBeHidden()
@@ -670,7 +670,7 @@ describeE2e('e2e upload flow', () => {
         page.locator(
           `[data-testid="gallery"] [data-assembly-id="${secondAssemblyId}"] .gallery-credit`,
         ),
-      ).toHaveText(['Added by Another Guest'], { timeout: timeouts.results })
+      ).toHaveText(Array(2).fill('Added by Another Guest'), { timeout: timeouts.results })
       const pdfCard = page.locator(`[data-assembly-id="${secondAssemblyId}"][data-kind="pdf"]`)
       await pdfCard.getByRole('button').click()
       await browserExpect(viewer.getByText('Wedding ceremony', { exact: true })).toBeVisible({

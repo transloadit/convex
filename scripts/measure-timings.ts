@@ -71,7 +71,10 @@ for (const [device, engine, options] of [
       await gate.fill('Gallery timings')
       const invite = page.locator('input[name=uploadCode]')
       if (await invite.isVisible()) {
-        const destination = new URL(page.url())
+        // Pin the input to this document. A locator could resolve again after a navigation.
+        const input = await invite.elementHandle()
+        if (!input) throw new Error('Invitation form disappeared')
+        const destination = new URL(await input.evaluate((el) => el.ownerDocument.location.href))
         if (
           destination.origin !== new URL(baseUrl).origin ||
           (destination.protocol !== 'https:' &&
@@ -81,7 +84,7 @@ for (const [device, engine, options] of [
         }
         const code = process.env.E2E_WEDDING_UPLOAD_CODE
         if (!code) throw new Error('This album requires E2E_WEDDING_UPLOAD_CODE')
-        await invite.fill(code)
+        await input.fill(code)
       }
       await page.getByTestId('enter-album').click()
       await cards.first().waitFor()
