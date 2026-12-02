@@ -34,6 +34,9 @@ jobs:
         with:
           version: corepack yarn changeset version
           publish: corepack yarn changeset publish
+          # Commits through the GitHub API are signed by GitHub, which the "Require verified
+          # commits" ruleset demands for the generated changeset-release/main branch.
+          commitMode: github-api
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: "true"
