@@ -19,7 +19,7 @@
     "credits": "Made with <transloadit>Transloadit</transloadit> & <convex>Convex</convex>",
     "count": "{count, plural, one {# memory & counting} other {# memories & counting}}",
     "emptyTitle": "The first memory is yours.",
-    "emptyHint": "Use Share photos to add your favorite photos and videos from the day.",
+    "emptyHint": "Add photos, videos or a PDF from the day.",
     "unavailable": "Gallery temporarily unavailable",
     "unavailableHint": "Uploads are unavailable right now. Please try again later.",
     "loadMore": "Show more memories",
@@ -38,7 +38,7 @@
     "footnote": "A little place to share and relive our memories."
   },
   "upload": {
-    "share": "Share photos",
+    "share": "Share memories",
     "uploading": "Uploading…",
     "preparing": "Preparing…",
     "retry": "Upload failed · Retry",
@@ -48,7 +48,7 @@
     "intro": "The big moments, the little details, the blurry dance-floor photos. We’d love to see them all.",
     "demo": {
       "archive": "This is a demo, not a private archive.",
-      "media": "Share only test photos and videos you can replace.",
+      "media": "Share only test files you can replace.",
       "visibility": "{hours, plural, one {The album shows uploads for one hour.} other {The album shows uploads for # hours.}} Hidden files are not erased right away.",
       "privateDelivery": "New photos, videos and originals use private Transloadit Storage. Older public links are not made private retroactively."
     },
@@ -58,7 +58,7 @@
     "guestPlaceholder": "Guest",
     "inviteCode": "Invite code",
     "optional": "if provided",
-    "limit": "Up to 12 photos or videos at a time.",
+    "limit": "Up to 12 photos, videos or PDFs at a time.",
     "add": "Add to the album",
     "keepBrowsing": "You can keep browsing while we finish.",
     "success": "{count, plural, one {# file successfully added} other {# files successfully added}}",
@@ -67,7 +67,7 @@
     "stages": {
       "creating": "Getting ready",
       "uploading": "Uploading your memories",
-      "processing": "Preparing photos & videos",
+      "processing": "Preparing files",
       "complete": "Added to the album",
       "error": "Something went wrong. Open the uploader to retry."
     }
@@ -91,7 +91,25 @@
     "shareManually": "Copy this link to share this memory. Album access is still required.",
     "loading": "Loading photo…",
     "loadFailed": "This photo could not be loaded. You can try another photo or reload.",
-    "unavailable": "This memory is unavailable or no longer in the album."
+    "unavailable": "This memory is unavailable or no longer in the album.",
+    "loadingPdf": "Opening PDF…",
+    "pdf": {
+      "navigation": "PDF navigation",
+      "previous": "Previous page",
+      "next": "Next page",
+      "pageInput": "Page number",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fitWidth": "Fit width",
+      "fitPage": "Fit page",
+      "more": "More actions",
+      "expand": "Full screen",
+      "collapse": "Exit full screen",
+      "retry": "Retry PDF",
+      "page": "PDF page {current}",
+      "position": "Page {current} of {total}, {percent}%",
+      "failed": "Could not display this PDF."
+    }
   },
   "notifications": {
     "guest": "A guest",
@@ -104,7 +122,7 @@
     "ACCESS_REQUIRED": "Please enter your name and invitation code again to open the album.",
     "LOGIN_FAILED": "We couldn’t open the album. Please try again.",
     "NAME_REQUIRED": "Please enter your name (up to 100 characters).",
-    "FILES_REQUIRED": "Select at least one photo or video.",
+    "FILES_REQUIRED": "Select at least one file.",
     "AUTH_REQUIRED": "Your upload is getting ready. Please try again in a moment.",
     "INVITE_REQUIRED": "Please enter the correct invite code.",
     "UPLOAD_LIMIT": "You’ve reached the upload limit. Please try again later.",

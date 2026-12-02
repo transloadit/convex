@@ -38,6 +38,26 @@ afterAll(async () => {
   await fixture?.close()
 })
 
+test('a guest opens the PDF and pages through it inside the same gallery slide', async () => {
+  const page = await browser.newPage({ baseURL: fixture.url })
+  try {
+    await page.goto('/?documents=1')
+    await page.getByRole('button', { name: 'View program.pdf' }).click()
+    const slide = page.locator('.viewer-slide[data-ready=true]')
+    await browserExpect(slide.getByText('Wedding ceremony')).toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    await browserExpect(slide.getByText('Dinner and dancing')).toBeVisible()
+    await page.getByRole('button', { name: 'Close viewer' }).click()
+    await page.getByRole('button', { name: 'View program.pdf' }).click()
+    await browserExpect(slide.getByText('Wedding ceremony')).toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    await browserExpect(slide.getByText('Dinner and dancing')).toBeVisible()
+    await browserExpect(page.getByRole('dialog', { name: 'program.pdf' })).toBeVisible()
+  } finally {
+    await page.close()
+  }
+})
+
 test('next and rapid navigation never wait for a delayed image; Back/Forward and reload preserve exact media', async () => {
   const context = await browser.newContext({
     baseURL: fixture.url,

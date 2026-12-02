@@ -85,8 +85,8 @@
     "convex": "^1.43.0"
   },
   "dependencies": {
-    "@transloadit/utils": "^4.8.1",
-    "@transloadit/zod": "5.0.1",
+    "@transloadit/utils": "4.11.0",
+    "@transloadit/zod": "7.7.0",
     "convex-helpers": "^0.1.124"
   },
   "devDependencies": {
@@ -100,8 +100,8 @@
     "@playwright/test": "^1.63.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@transloadit/node": "5.0.1",
-    "@transloadit/viewer": "0.1.0",
+    "@transloadit/node": "6.11.0",
+    "@transloadit/viewer": "0.5.0",
     "@types/node": "^24.13.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -125,7 +125,8 @@
     "zod": "^4.6.5"
   },
   "resolutions": {
-    "preact": "10.29.8"
+    "preact": "10.29.8",
+    "@transloadit/viewer@npm:0.5.0": "patch:@transloadit/viewer@npm%3A0.5.0#~/.yarn/patches/@transloadit-viewer-npm-0.5.0-2f4d905cce.patch"
   },
   "types": "./dist/client/index.d.ts",
   "module": "./dist/client/index.js",

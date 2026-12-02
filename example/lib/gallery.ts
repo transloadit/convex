@@ -26,8 +26,8 @@ export type GalleryItem = {
   assemblyId?: string
   name: string
   receipt?: StorageImageReceipt
-  original?: StoredAsset
-  kind: 'image' | 'video'
+  original: StoredAsset
+  kind: 'image' | 'video' | 'pdf'
   video?: StoredAsset
   poster?: StoredAsset
   aspectRatio?: number
@@ -52,6 +52,7 @@ export const buildStorageGalleryItems = (
       createdAt,
       aspectRatio: width && height ? width / height : undefined,
     }
+    if (asset.mime === 'application/pdf') return [{ ...base, kind: 'pdf' }]
     if (asset.mime?.startsWith('video/'))
       return [
         {

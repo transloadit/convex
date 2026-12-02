@@ -1,0 +1,57 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index da06785ba64c4bd97ec78c9119fdab7ead42d9f5..0532271db1552c3fc18e8aa6bfa301cc9ceb4428 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -3,7 +3,7 @@ import type { TransloaditImageSource, TransloaditImageSourceProps } from './imag
+ export type { SignSmartCdnImageRequest, SmartCdnImageSignRequest } from '@transloadit/utils';
+ export type { TransloaditImageSource } from './imageSource.ts';
+ /** Signed Built-in used by default for Transloadit Storage previews. */
+-export declare const transloaditStoragePreviewTemplate = "builtin/storage-preview@0.0.4";
++export declare const transloaditStoragePreviewTemplate = "builtin/file-preview@0.0.4";
+ /** Unsigned Built-in, served only under a server-declared public Storage prefix. */
+ export declare const transloaditPublicStoragePreviewTemplate = "builtin/public-preview@0.0.3";
+ /** Storage Built-ins supported by this Viewer version use immutable asset/version inputs. */
+@@ -53,7 +53,7 @@ interface TransloaditImageModelConfiguration<Expiry extends number | undefined =
+     formats?: StoragePreviewFormats;
+     /** Maximum candidate width, additionally bounded by the source and backend dimensions. */
+     maximumWidth?: number;
+-    /** Trusted compatible signed Template. Defaults to `builtin/storage-preview@0.0.4`. */
++    /** Trusted compatible signed Template. Defaults to `builtin/file-preview@0.0.4`. */
+     template?: string;
+     /** Requested intrinsic candidate widths. Defaults to a conservative ladder up to the source. */
+     widths?: readonly number[];
+diff --git a/dist/index.js b/dist/index.js
+index 7476374fba15f063c1a0a8904ad33e4898bc6842..100d95cce5f1830ca57e9b688cc7ba8c7306d0dd 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -2,7 +2,7 @@ import { getSmartCdnImageLimits, resolveSmartCdnImageFormats, resolveSmartCdnIma
+ import { isOpaqueImageBackground, transparentImageBackground } from "./imageBackground.js";
+ import { getStorageImageReference, snapshotImageSource } from "./imageSource.js";
+ /** Signed Built-in used by default for Transloadit Storage previews. */
+-export const transloaditStoragePreviewTemplate = 'builtin/storage-preview@0.0.4';
++export const transloaditStoragePreviewTemplate = 'builtin/file-preview@0.0.4';
+ /** Unsigned Built-in, served only under a server-declared public Storage prefix. */
+ export const transloaditPublicStoragePreviewTemplate = 'builtin/public-preview@0.0.3';
+ /** Storage Built-ins supported by this Viewer version use immutable asset/version inputs. */
+@@ -12,7 +12,7 @@ export function isVersionedStorageTemplate(template) {
+ }
+ /** Reject unsupported Storage pins instead of treating them as path-based customer Templates. */
+ export function assertSupportedStoragePreviewTemplate(template) {
+-    if (/^builtin\/(?:storage|public)-preview(?:@|$)/.test(template) &&
++    if (/^builtin\/(?:storage|file|public)-preview(?:@|$)/.test(template) &&
+         !isVersionedStorageTemplate(template)) {
+         throw new TypeError('Remove the Storage preview template override to use the current Viewer default');
+     }
+diff --git a/dist/server.js b/dist/server.js
+index 723fa78410842562a2fa09d3ef9e646a91e3af3a..e2a654904c4834abbcb429a0a70dc0d857d301bb 100644
+--- a/dist/server.js
++++ b/dist/server.js
+@@ -126,7 +126,7 @@ export function createStorageRoute(options) {
+                         (filename === undefined || !/^[^/\\\p{Cc}\p{Cs}]{1,255}$/u.test(filename)))
+                         return respond(request, 404, 'Not found');
+                     rendition = {
+-                        template: 'builtin/storage-serve@0.0.3',
++                        template: 'builtin/file-serve@0.0.3',
+                         input: asset_id,
+                         urlParams: { v: version_id, ...(filename === undefined ? {} : { download: filename }) },
+                     };

@@ -210,7 +210,7 @@ const transloadit = new Transloadit(components.transloadit, { storageWorkspace: 
   purges tombstones: the component keeps them and exposes no function to remove them.
 
 Byte-identical originals depend on the Assembly. Store `:original` directly, as the wedding
-example does for both photos and videos, rather than a filter or processing result. In particular,
+example does for photos, videos and PDFs, rather than a filter or processing result. In particular,
 the Community-plan watermark exemption applies to direct originals, not filtered originals.
 
 Receipts are private metadata, not credentials. Signed Assembly fields are not ownership proof on
@@ -305,10 +305,10 @@ running the demo uploads. This does not configure Convex or deploy the wedding a
 
 ### Build a user-uploaded gallery
 
-The `example/` app is a wedding gallery where guests upload photos + short videos. It uses Uppy on
+The `example/` app is a wedding gallery where guests upload photos, short videos and PDF documents. It uses Uppy on
 the client and Convex Auth with a required guest name to enter the album. Hosted uploads store
-original photos/videos, MP4 playback renditions and posters in private Transloadit Storage.
-`@transloadit/viewer` supplies image rendering, authorized delivery redirects and download links;
+the original files, MP4 playback renditions and posters in private Transloadit Storage.
+`@transloadit/viewer` renders photos and PDF pages and supplies authorized download links;
 the browser's native video player uses the same delivery route. No R2 credentials are needed for
 any uploads. An optional saved Transloadit Template holds the reusable processing recipe.
 
@@ -332,7 +332,7 @@ so guests can keep browsing while their files upload.
 Guests first enter their name and, when configured, the `WEDDING_UPLOAD_CODE` invitation code.
 The server checks access for album reads and uploads; changing the code requires guests to sign in
 again. The login name prefills the editable upload name, which is stored in signed Assembly fields
-and shown beside photos and videos. A fully successful upload closes the dialog and shows the number
+and shown beside each item. A fully successful upload closes the dialog and shows the number
 of files added. The entrance and album send `noindex` directives to search engines.
 
 Without an invitation code, anyone can enter a name to access the album. Names are self-reported,

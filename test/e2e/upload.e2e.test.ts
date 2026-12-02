@@ -654,7 +654,7 @@ describeE2e('e2e upload flow', () => {
       // The uploader is ready for a new batch, and all shipped languages reach Uppy too.
       await openUpload.click()
       await guestName.fill('Another Guest')
-      await fileInput.setInputFiles([imagePath])
+      await fileInput.setInputFiles([join(fixturesDir, 'wedding-program.pdf')])
       await uploadDialog.getByTestId('start-upload').click()
       await browserExpect(page.getByTestId('upload-success')).toHaveText(
         '✓1 file successfully addedShow in album×',
@@ -671,6 +671,12 @@ describeE2e('e2e upload flow', () => {
           `[data-testid="gallery"] [data-assembly-id="${secondAssemblyId}"] .gallery-credit`,
         ),
       ).toHaveText(['Added by Another Guest'], { timeout: timeouts.results })
+      const pdfCard = page.locator(`[data-assembly-id="${secondAssemblyId}"][data-kind="pdf"]`)
+      await pdfCard.getByRole('button').click()
+      await browserExpect(viewer.getByText('Wedding ceremony', { exact: true })).toBeVisible({
+        timeout: 45_000,
+      })
+      await viewer.getByRole('button', { name: 'Close viewer' }).click()
       for (const [locale, browseText] of [
         ['nl', 'blader naar bestanden'],
         ['de', 'Dateien durchsuchen'],
@@ -695,7 +701,7 @@ describeE2e('e2e upload flow', () => {
       await page.getByRole('combobox').selectOption('nl')
       await page.reload({ waitUntil: 'domcontentloaded' })
       await browserExpect(page.locator('html')).toHaveAttribute('lang', 'nl')
-      await browserExpect(openUpload).toHaveText('Foto’s delen')
+      await browserExpect(openUpload).toHaveText('Herinneringen delen')
       await openUpload.click()
       await browserExpect(page.getByRole('textbox', { name: 'Je naam' })).toHaveValue(
         'Preview Guest',

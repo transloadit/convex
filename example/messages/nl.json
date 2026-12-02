@@ -19,7 +19,7 @@
     "credits": "Gemaakt met <transloadit>Transloadit</transloadit> & <convex>Convex</convex>",
     "count": "{count, plural, one {# herinnering, en er komen er meer} other {# herinneringen, en er komen er meer}}",
     "emptyTitle": "De eerste herinnering is van jou.",
-    "emptyHint": "Voeg via Foto’s delen je favoriete foto’s en video’s van de dag toe.",
+    "emptyHint": "Voeg foto’s, video’s of een pdf van de dag toe.",
     "unavailable": "De galerij is tijdelijk niet beschikbaar",
     "unavailableHint": "Uploaden is momenteel niet mogelijk. Probeer het later opnieuw.",
     "loadMore": "Meer herinneringen tonen",
@@ -38,7 +38,7 @@
     "footnote": "Een plek om onze herinneringen te delen en opnieuw te beleven."
   },
   "upload": {
-    "share": "Foto’s delen",
+    "share": "Herinneringen delen",
     "uploading": "Uploaden…",
     "preparing": "Verwerken…",
     "retry": "Mislukt · Opnieuw",
@@ -48,7 +48,7 @@
     "intro": "De grote momenten, de kleine details, de bewogen foto’s van de dansvloer. We zien ze graag allemaal.",
     "demo": {
       "archive": "Dit is een demo, geen privéarchief.",
-      "media": "Deel alleen testfoto’s en -video’s die je kunt vervangen.",
+      "media": "Deel alleen testbestanden die je kunt vervangen.",
       "visibility": "{hours, plural, one {Het album toont uploads één uur lang.} other {Het album toont uploads # uur lang.}} Verborgen bestanden worden niet meteen gewist.",
       "privateDelivery": "Nieuwe foto’s, video’s en originelen staan privé in Transloadit Storage. Oudere openbare links worden niet achteraf privé."
     },
@@ -58,7 +58,7 @@
     "guestPlaceholder": "Gast",
     "inviteCode": "Uitnodigingscode",
     "optional": "indien ontvangen",
-    "limit": "Maximaal 12 foto’s of video’s tegelijk.",
+    "limit": "Maximaal 12 foto’s, video’s of pdf’s tegelijk.",
     "add": "Toevoegen aan het album",
     "keepBrowsing": "Je kunt ondertussen de galerij bekijken.",
     "success": "{count, plural, one {# bestand succesvol toegevoegd} other {# bestanden succesvol toegevoegd}}",
@@ -67,7 +67,7 @@
     "stages": {
       "creating": "Klaarmaken",
       "uploading": "Je herinneringen uploaden",
-      "processing": "Foto’s en video’s verwerken",
+      "processing": "Bestanden verwerken",
       "complete": "Toegevoegd aan het album",
       "error": "Er ging iets mis. Open het uploadvenster om het opnieuw te proberen."
     }
@@ -91,7 +91,25 @@
     "shareManually": "Kopieer deze link om deze herinnering te delen. Toegang tot het album blijft vereist.",
     "loading": "Foto laden…",
     "loadFailed": "Deze foto kon niet worden geladen. Kies een andere foto of vernieuw de pagina.",
-    "unavailable": "Deze herinnering is niet beschikbaar of staat niet meer in het album."
+    "unavailable": "Deze herinnering is niet beschikbaar of staat niet meer in het album.",
+    "loadingPdf": "Pdf openen…",
+    "pdf": {
+      "navigation": "Pdf-navigatie",
+      "previous": "Vorige pagina",
+      "next": "Volgende pagina",
+      "pageInput": "Paginanummer",
+      "zoomIn": "Inzoomen",
+      "zoomOut": "Uitzoomen",
+      "fitWidth": "Passend op breedte",
+      "fitPage": "Hele pagina",
+      "more": "Meer acties",
+      "expand": "Volledig scherm",
+      "collapse": "Volledig scherm verlaten",
+      "retry": "Opnieuw proberen",
+      "page": "Pdf-pagina {current}",
+      "position": "Pagina {current} van {total}, {percent}%",
+      "failed": "De pdf kan niet worden weergegeven."
+    }
   },
   "notifications": {
     "guest": "Een gast",
@@ -104,7 +122,7 @@
     "ACCESS_REQUIRED": "Vul je naam en uitnodigingscode opnieuw in om het album te openen.",
     "LOGIN_FAILED": "Het album kon niet worden geopend. Probeer het opnieuw.",
     "NAME_REQUIRED": "Vul je naam in (maximaal 100 tekens).",
-    "FILES_REQUIRED": "Selecteer minstens één foto of video.",
+    "FILES_REQUIRED": "Selecteer minstens één bestand.",
     "AUTH_REQUIRED": "Je upload wordt klaargemaakt. Probeer het zo nog eens.",
     "INVITE_REQUIRED": "Vul de juiste uitnodigingscode in.",
     "UPLOAD_LIMIT": "Je hebt de uploadlimiet bereikt. Probeer het later opnieuw.",
