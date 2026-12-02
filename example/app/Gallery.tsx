@@ -12,6 +12,7 @@ import {
   thumbnailSizes,
 } from '../lib/gallery'
 import { selectGalleryMedia, useGalleryLocation } from '../lib/gallery-location'
+import { GalleryPdf } from './GalleryPdf'
 import { ShareMemory } from './ShareMemory'
 
 const viewerDelivery = { sizes: '100vw' }
@@ -26,6 +27,16 @@ function Media({
   onLoad?: () => void
 }) {
   const t = useTranslations('viewer')
+  if (item.kind === 'pdf') {
+    if (!viewing)
+      return (
+        <span className="pdf-card">
+          <strong>PDF</strong>
+          {item.name}
+        </span>
+      )
+    return <GalleryPdf item={item} onLoad={onLoad} />
+  }
   if (item.receipt)
     return viewing ? (
       <ImagePreview
@@ -74,6 +85,8 @@ function GalleryCard({ item, onSelect }: { item: GalleryItem; onSelect: () => vo
     <div
       className="card"
       data-assembly-id={item.assemblyId}
+      data-kind={item.kind}
+      data-media-id={item.id}
       style={{ '--media-ratio': item.aspectRatio ?? 3 / 2 } as CSSProperties}
     >
       <button
@@ -111,7 +124,11 @@ function GallerySlide({
   const [ready, setReady] = useState(false)
   return (
     <>
-      <div className={`viewer-slide viewer-slide-${direction}`}>
+      <div
+        className={`viewer-slide viewer-slide-${direction}`}
+        data-media-id={item.id}
+        data-ready={ready}
+      >
         <Media item={item} viewing onLoad={() => setReady(true)} />
       </div>
       {ready && neighbor?.receipt ? (
@@ -151,7 +168,8 @@ function GalleryViewer({
     const opener = document.activeElement
     const overflow = document.body.style.overflow
     dialog?.showModal()
-    closeRef.current?.focus({ preventScroll: true })
+    const initialFocus = dialog?.querySelector<HTMLElement>('.album-pdf') ?? closeRef.current
+    initialFocus?.focus({ preventScroll: true })
     document.body.style.overflow = 'hidden'
     return () => {
       dialog?.close()
@@ -187,7 +205,12 @@ function GalleryViewer({
       }}
       onKeyDown={(event) => {
         // Native media controls and text selection own their arrow keys.
-        if (event.target instanceof HTMLVideoElement || event.target instanceof HTMLInputElement)
+        if (
+          event.defaultPrevented ||
+          (event.target instanceof Element && event.target.closest('.album-pdf')) ||
+          event.target instanceof HTMLVideoElement ||
+          event.target instanceof HTMLInputElement
+        )
           return
         if (event.key === 'ArrowLeft') {
           event.preventDefault()
@@ -226,7 +249,7 @@ function GalleryViewer({
       <div className="viewer-stage">
         {item ? (
           <GallerySlide
-            key={JSON.stringify([item.id, item.original?.workspace, viewerDelivery])}
+            key={JSON.stringify([item.id, item.original.workspace, viewerDelivery])}
             item={item}
             neighbor={neighbor}
             direction={direction}

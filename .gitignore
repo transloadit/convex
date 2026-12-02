@@ -17,3 +17,4 @@ coverage
 # Local Convex backend state and example app codegen from `npx convex init`/`dev`
 .convex
 example/convex/_generated
+example/public/assets/transloadit-viewer/

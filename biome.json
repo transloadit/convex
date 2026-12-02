@@ -2,7 +2,14 @@
   "$schema": "https://biomejs.dev/schemas/2.5.14/schema.json",
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "files": {
-    "includes": ["**", "!**/dist", "!**/.next", "!**/src/component/_generated", "!**/next-env.d.ts"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/.next",
+      "!**/src/component/_generated",
+      "!**/next-env.d.ts",
+      "!example/public/assets/transloadit-viewer"
+    ]
   },
   "linter": {
     "enabled": true,

@@ -23,7 +23,7 @@ test('rejects an empty photo through Uppy before requesting an Assembly', () => 
   expect(sign).not.toHaveBeenCalled()
 })
 
-test('keeps nonempty photos and videos selectable without starting an upload', () => {
+test('keeps nonempty photos, videos and PDFs selectable without starting an upload', () => {
   uploader = createWeddingUppy(sign)
   uploader.uppy.addFile({
     name: 'photo.jpg',
@@ -35,6 +35,11 @@ test('keeps nonempty photos and videos selectable without starting an upload', (
     type: 'video/mp4',
     data: new Blob(['test video']),
   })
-  expect(uploader.uppy.getFiles()).toHaveLength(2)
+  uploader.uppy.addFile({
+    name: 'ceremony.pdf',
+    type: 'application/pdf',
+    data: new Blob(['test PDF']),
+  })
+  expect(uploader.uppy.getFiles()).toHaveLength(3)
   expect(sign).not.toHaveBeenCalled()
 })

@@ -55,7 +55,7 @@ test('requests the uploader only on opening and disables submission until it is 
     <Album uppy={null} onUploadRequest={onUploadRequest} isUploading={false} stage="idle" />,
   )
   expect(onUploadRequest).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Share photos' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Share memories' }))
   expect(onUploadRequest).toHaveBeenCalledOnce()
   expect(screen.getByRole('status').textContent).toBe('Getting your upload ready…')
   expect(screen.getByRole('button', { name: 'Add to the album' }).hasAttribute('disabled')).toBe(
@@ -70,7 +70,7 @@ test('requests the uploader only on opening and disables submission until it is 
 test('contains a failed Dashboard chunk inside the uploader without losing the album', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const { rerender } = render(<Album uppy={null} isUploading={false} stage="idle" />)
-  fireEvent.click(screen.getByRole('button', { name: 'Share photos' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Share memories' }))
   dashboard.failed = true
   rerender(<Album isUploading={false} stage="idle" />)
   expect(screen.getByText('The album')).toBeTruthy()
@@ -230,7 +230,7 @@ test.each([
   fireEvent.click(screen.getByTestId('open-upload'))
   const notice = screen.getByTestId('demo-notice').textContent ?? ''
   expect(notice).toContain('This is a demo, not a private archive.')
-  expect(notice).toContain('Share only test photos and videos you can replace.')
+  expect(notice).toContain('Share only test files you can replace.')
   expect(notice).toContain('private Transloadit Storage')
   // Hiding is a display limit; physical cleanup happens later, so the copy never promises erasure.
   if (visibility) {

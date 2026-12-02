@@ -8,7 +8,7 @@ export function createWeddingUppy(getAssemblyOptions: () => Promise<AssemblyOpti
   const uppy = new Uppy<Record<string, unknown>, Record<string, unknown>>({
     autoProceed: false,
     restrictions: {
-      allowedFileTypes: ['image/*', 'video/*'],
+      allowedFileTypes: ['image/*', 'video/*', 'application/pdf'],
       maxNumberOfFiles: 12,
       minFileSize: 1,
     },

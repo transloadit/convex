@@ -32,6 +32,7 @@ test.each(locales)('%s has a complete catalog with valid ICU messages', (locale)
         count: 3,
         hours: 24,
         current: 1,
+        percent: 100,
         total: 3,
         id: 'assembly',
         status: 'ASSEMBLY_COMPLETED',

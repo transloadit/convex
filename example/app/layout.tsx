@@ -1,5 +1,6 @@
 import '@uppy/core/css/style.css'
 import '@uppy/dashboard/css/style.css'
+import '@transloadit/viewer/viewer.css'
 import './globals.css'
 import { ConvexAuthNextjsServerProvider } from '@convex-dev/auth/nextjs/server'
 import { getLocale, getTranslations } from 'next-intl/server'

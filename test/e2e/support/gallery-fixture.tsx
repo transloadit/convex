@@ -32,6 +32,11 @@ const video = (index: number): StorageGalleryAsset => {
 const assets = new URLSearchParams(window.location.search).has('mixed')
   ? [photo(1), video(2), photo(3), video(4)]
   : [photo(1), photo(2), photo(3)]
+if (new URLSearchParams(location.search).has('documents')) {
+  const program = photo(4)
+  program.asset = { ...program.asset, mime: 'application/pdf', path: 'program.pdf' }
+  assets.push(program)
+}
 const linkedAsset = photo(99)
 if (new URLSearchParams(window.location.search).has('longName')) {
   linkedAsset.asset.path =

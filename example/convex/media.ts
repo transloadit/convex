@@ -35,7 +35,8 @@ const findUpload = (ctx: QueryCtx, uploadId: string) =>
 
 // Originals are stored straight from :original and Uppy restricts types only in the browser, so
 // other uploaded files are kept until expiry but never listed or delivered.
-const isMedia = (asset: StoredAsset) => /^(image|video)\//.test(asset.mime ?? '')
+const isMedia = (asset: StoredAsset) =>
+  asset.mime === 'application/pdf' || /^(image|video)\//.test(asset.mime ?? '')
 
 // A receipt's signed fields name an upload; it counts only when that server-created upload is in
 // this album, belongs to the same guest and reserved the prefix the file was written to.

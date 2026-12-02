@@ -557,6 +557,25 @@ describe('gallery and delivery authorization', () => {
     })
   })
 
+  test('lists guest PDFs and permits exact originals, but denies image previews', async () => {
+    const t = setup()
+    const alex = await admit(t, 'Alex')
+    const { asset } = await upload(alex, t, 'program', (prefix) => ({
+      path: `${prefix}program.pdf`,
+      mime: 'application/pdf',
+      width: undefined,
+      height: undefined,
+    }))
+    expect(
+      (await alex.query(api.media.list, { paginationOpts: { numItems: 10, cursor: null } })).page,
+    ).toMatchObject([{ asset: { asset_id: asset.asset_id } }])
+    expect(await alex.query(api.media.forDelivery, request(asset, 'original'))).toMatchObject({
+      mime: 'application/pdf',
+    })
+    expect(await alex.query(api.media.forDelivery, request(asset, 'preview'))).toBeNull()
+    expect(await t.query(api.media.forDelivery, request(asset, 'original'))).toBeNull()
+  })
+
   test('other files stored from :original are neither listed nor delivered', async () => {
     const t = setup()
     const alex = await admit(t, 'Alex')

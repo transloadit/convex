@@ -19,7 +19,7 @@
     "credits": "Erstellt mit <transloadit>Transloadit</transloadit> & <convex>Convex</convex>",
     "count": "{count, plural, one {# Erinnerung – und es werden mehr} other {# Erinnerungen – und es werden mehr}}",
     "emptyTitle": "Die erste Erinnerung gehört dir.",
-    "emptyHint": "Füge über Fotos teilen deine liebsten Fotos und Videos des Tages hinzu.",
+    "emptyHint": "Füge Fotos, Videos oder ein PDF von diesem Tag hinzu.",
     "unavailable": "Die Galerie ist vorübergehend nicht verfügbar",
     "unavailableHint": "Uploads sind derzeit nicht möglich. Bitte versuche es später erneut.",
     "loadMore": "Weitere Erinnerungen anzeigen",
@@ -38,7 +38,7 @@
     "footnote": "Ein kleiner Ort, um unsere Erinnerungen zu teilen und neu zu erleben."
   },
   "upload": {
-    "share": "Fotos teilen",
+    "share": "Erinnerungen teilen",
     "uploading": "Hochladen…",
     "preparing": "Verarbeiten…",
     "retry": "Fehler · Erneut",
@@ -48,7 +48,7 @@
     "intro": "Die großen Momente, die kleinen Details, die verwackelten Fotos von der Tanzfläche. Wir freuen uns auf alle.",
     "demo": {
       "archive": "Dies ist eine Demo, kein privates Archiv.",
-      "media": "Teile nur Testfotos und -videos, die du ersetzen kannst.",
+      "media": "Teile nur Testdateien, die du ersetzen kannst.",
       "visibility": "{hours, plural, one {Das Album zeigt Uploads eine Stunde lang.} other {Das Album zeigt Uploads # Stunden lang.}} Ausgeblendete Dateien werden nicht sofort gelöscht.",
       "privateDelivery": "Neue Fotos, Videos und Originale werden privat in Transloadit Storage gespeichert. Ältere öffentliche Links werden nicht nachträglich privat."
     },
@@ -58,7 +58,7 @@
     "guestPlaceholder": "Gast",
     "inviteCode": "Einladungscode",
     "optional": "falls vorhanden",
-    "limit": "Bis zu 12 Fotos oder Videos auf einmal.",
+    "limit": "Bis zu 12 Fotos, Videos oder PDFs auf einmal.",
     "add": "Zum Album hinzufügen",
     "keepBrowsing": "Du kannst währenddessen weiter durch die Galerie stöbern.",
     "success": "{count, plural, one {# Datei erfolgreich hinzugefügt} other {# Dateien erfolgreich hinzugefügt}}",
@@ -67,7 +67,7 @@
     "stages": {
       "creating": "Vorbereiten",
       "uploading": "Deine Erinnerungen hochladen",
-      "processing": "Fotos und Videos verarbeiten",
+      "processing": "Dateien verarbeiten",
       "complete": "Zum Album hinzugefügt",
       "error": "Etwas ist schiefgegangen. Öffne das Uploadfenster, um es erneut zu versuchen."
     }
@@ -91,7 +91,25 @@
     "shareManually": "Kopiere diesen Link, um diese Erinnerung zu teilen. Zugang zum Album ist weiterhin erforderlich.",
     "loading": "Foto wird geladen…",
     "loadFailed": "Dieses Foto konnte nicht geladen werden. Wähle ein anderes Foto oder lade die Seite neu.",
-    "unavailable": "Diese Erinnerung ist nicht verfügbar oder nicht mehr im Album."
+    "unavailable": "Diese Erinnerung ist nicht verfügbar oder nicht mehr im Album.",
+    "loadingPdf": "PDF wird geöffnet…",
+    "pdf": {
+      "navigation": "PDF-Navigation",
+      "previous": "Vorherige Seite",
+      "next": "Nächste Seite",
+      "pageInput": "Seitenzahl",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "fitWidth": "An Breite anpassen",
+      "fitPage": "Ganze Seite",
+      "more": "Weitere Aktionen",
+      "expand": "Vollbild",
+      "collapse": "Vollbild verlassen",
+      "retry": "Erneut versuchen",
+      "page": "PDF-Seite {current}",
+      "position": "Seite {current} von {total}, {percent} %",
+      "failed": "Das PDF konnte nicht angezeigt werden."
+    }
   },
   "notifications": {
     "guest": "Ein Gast",
@@ -104,7 +122,7 @@
     "ACCESS_REQUIRED": "Gib deinen Namen und Einladungscode erneut ein, um das Album zu öffnen.",
     "LOGIN_FAILED": "Das Album konnte nicht geöffnet werden. Bitte versuche es erneut.",
     "NAME_REQUIRED": "Bitte gib deinen Namen ein (höchstens 100 Zeichen).",
-    "FILES_REQUIRED": "Wähle mindestens ein Foto oder Video aus.",
+    "FILES_REQUIRED": "Wähle mindestens eine Datei aus.",
     "AUTH_REQUIRED": "Dein Upload wird vorbereitet. Bitte versuche es gleich noch einmal.",
     "INVITE_REQUIRED": "Bitte gib den richtigen Einladungscode ein.",
     "UPLOAD_LIMIT": "Du hast das Uploadlimit erreicht. Bitte versuche es später erneut.",

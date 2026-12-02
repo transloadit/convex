@@ -146,10 +146,11 @@ posters. Use the published Viewer alpha and SDK versions pinned in `package.json
 R2 public links retain their external lifecycle; the demo no longer renders or manages those objects.
 They are not migrated or made private by this code change.
 
-Viewer 0.1.0 uses `builtin/storage-preview@0.0.4` for this app's private image previews. Before
-deploying this upgrade, confirm that API2's direct-encode preview pipeline is live, including its
-worker/FileInfoReader dependencies. The media route uses the package default; no old-template
-override or fallback is needed. Original downloads and video playback keep their existing route.
+Viewer 0.5.0 signs exact-version delivery through `builtin/file-preview@0.0.4` and
+`builtin/file-serve@0.0.3`. A Yarn patch selects these canonical API2 names until Viewer adopts them.
+The example copies Viewer's worker, character maps, fonts and decoders into its public assets on
+dev and build. PDF.js fetches a renewable signed original directly from the Workspace CDN, which
+must support CORS for GET and expose range headers for incremental loading.
 
 Before enabling uploads, configure `TRANSLOADIT_SMART_CDN_KEY`, `TRANSLOADIT_SMART_CDN_SECRET` and
 `TRANSLOADIT_SMART_CDN_WORKSPACE` on the matching Vercel environment. They must belong to the same
@@ -254,6 +255,24 @@ Notes:
   to a local directory to retain gallery/viewer screenshots.
 - Cloud QA deploys the checked-in `example/convex` sources against the packed module and uses the
   root dependency versions; it no longer maintains a separate generated implementation.
+
+### Gallery timing measurements
+
+Seed the first page of the target album with two adjacent photos and a PDF. For a like-for-like comparison, upload the same photo twice. Use the same files,
+order and network for each comparison. From the repository root:
+
+```sh
+yarn exec playwright install chromium webkit
+node scripts/measure-timings.ts https://YOUR-ALBUM.example > timings.json
+```
+
+The script enters as a guest (set `E2E_WEDDING_UPLOAD_CODE` for an invitation-only album).
+It runs desktop Chromium and emulated iPhone 13 WebKit, first in a fresh browser context, then
+repeating in the same page. It hides lazy grid thumbnails so the first full photo starts cold on
+both devices, waits for the selected neighbor's actual prefetch, navigates back, then opens the
+PDF. JSON records the first frame observing the new URL, slide shell and decoded photo or
+rendered first PDF page, in milliseconds from button activation. Cold refers to the browser
+cache. Existing CDN caches and network conditions are outside the script's control.
 
 ## Component test helpers
 

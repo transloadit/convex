@@ -7,12 +7,12 @@ affect the wedding archive.
 
 ## What the demo already provides
 
-- Resumable Uppy uploads of photos and videos, with signed Transloadit Assembly options.
+- Resumable Uppy uploads of photos, videos and PDFs, with signed Transloadit Assembly options.
 - Private Transloadit Storage originals, MP4 playback and posters; adaptive image delivery via Viewer.
 - Convex status/results, live gallery updates, and named guest sessions.
 - Required name entry, an optional invitation code for viewing and uploading, and a small per-session upload limit.
 - Editable contributor names on uploads, four interface languages, and search-engine exclusion.
-- Exact-photo/video links, immediate navigation with blur/loading feedback, keyboard navigation,
+- Exact-version media links, immediate navigation with blur/loading feedback, keyboard navigation,
   and reduced-motion support. The gallery selects one neighboring photo to warm after the current
   image loads; Viewer skips speculative loading on slow/data-saving connections.
 
@@ -21,7 +21,7 @@ affect the wedding archive.
 | Area | Current demo | Wedding instance |
 | --- | --- | --- |
 | Retention | UI/query cutoff defaults to 24 hours; scheduled Storage cleanup expires originals and derivatives. Old R2 objects retain a one-day lifecycle. | Separate Workspace/prefix and explicit permanent retention, excluded from demo cleanup. Removing the UI cutoff alone does not prevent deletion. |
-| Originals | New photo and video originals are stored directly, separately from playback derivatives. | Keep an independent backup and demonstrate a restore; test intended source formats. |
+| Originals | New photo, video and PDF originals are stored directly, separately from playback derivatives. | Keep an independent backup and demonstrate a restore; test intended source formats. |
 | Viewing privacy | Album and new media delivery require an admitted guest. Short-lived CDN grants remain usable until expiry. Legacy R2 links stay public. | Configure a strong invitation code and separate archive. Without a code, anyone can enter a name. Do not import public legacy links as if they were private. |
 | Backend authorization | Album reads and exact-version links require admission; status/results/refresh require ownership. Signing uses a fixed wedding action; ingestion and cleanup are internal. Logout and code changes revoke album access. | Extend membership checks to future editing and delivery paths. Names are self-reported. Keep credentials server-side. |
 | Ingestion | Guest batches are capped at 12 files; authenticated sessions have a six-batch hourly limit. | Separate owner/photographer bulk import with resumability, deduplication, progress, and retry/reconciliation. Keep tighter guest limits, including file size and total storage quotas. |
@@ -40,9 +40,9 @@ restoration before the full collection or guest invitations.
 This album is the second real consumer of Storage and Viewer, after the Transloadit website: real
 guest uploads need dynamic receipts and private delivery, not a committed image catalog.
 
-Current implementation (October 2026; deployment must be verified separately):
+Implementation in this checkout (December 2026):
 
-- **Originals.** With the required `TRANSLOADIT_WORKSPACE`, photos and videos are stored with
+- **Originals.** With the required `TRANSLOADIT_WORKSPACE`, photos, videos and PDFs are stored with
   `/transloadit/store` under a server-chosen `convex-demo/<deployment>/<album>/<upload>/` prefix,
   with photo ThumbHashes for placeholders. The store Step uses `:original` directly to preserve
   uploaded bytes, including on the Community plan. Missing configuration or a pause refuses new
@@ -88,6 +88,10 @@ Current implementation (October 2026; deployment must be verified separately):
   expired range grants, preserving position and playback intent; the app has no renewal helper.
   Download selects the original, not the MP4. A missing derivative leaves an explicit
   preview-unavailable message and an original download, not a public fallback.
+- **PDF programs and invitations.** A verified `application/pdf` original appears as a named card.
+  Opening it loads Viewer's PDF.js reader and requests a fresh grant from the guest-authorized media
+  route. The reader keeps its page when a grant renews. Guests can download larger originals
+  beyond the reader's 64 MiB limit.
 - **Consumer code.** `yarn template:ensure --wedding` optionally publishes the shared processing
   recipe. Only literal per-upload Storage paths stay in signed server instructions: multipart
   fields are untrusted destination inputs. The app owns admission and retention; it does not proxy
