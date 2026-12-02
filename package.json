@@ -125,8 +125,7 @@
     "zod": "^4.6.5"
   },
   "resolutions": {
-    "preact": "10.29.8",
-    "@transloadit/viewer@npm:0.5.0": "patch:@transloadit/viewer@npm%3A0.5.0#~/.yarn/patches/@transloadit-viewer-npm-0.5.0-2f4d905cce.patch"
+    "preact": "10.29.8"
   },
   "types": "./dist/client/index.d.ts",
   "module": "./dist/client/index.js",
