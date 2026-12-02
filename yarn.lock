@@ -2135,36 +2135,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@transloadit/viewer@patch:@transloadit/viewer@npm%3A0.5.0#~/.yarn/patches/@transloadit-viewer-npm-0.5.0-2f4d905cce.patch":
-  version: 0.5.0
-  resolution: "@transloadit/viewer@patch:@transloadit/viewer@npm%3A0.5.0#~/.yarn/patches/@transloadit-viewer-npm-0.5.0-2f4d905cce.patch::version=0.5.0&hash=c9c1ed"
-  dependencies:
-    "@noble/ciphers": "npm:^1.3.0"
-    "@transloadit/utils": "npm:^4.10.1"
-    hast-util-to-jsx-runtime: "npm:^2.3.0"
-    hls.js: "npm:^1.6.16"
-    remark-gfm: "npm:^4.0.1"
-    remark-parse: "npm:^11.0.0"
-    remark-rehype: "npm:^11.1.0"
-    rtf.js: "npm:^3.0.9"
-    server-only: "npm:^0.0.1"
-    thumbhash: "npm:0.1.1"
-    unified: "npm:^11.0.5"
-  peerDependencies:
-    next: ">=16.3.3 <17.0.0"
-    react: ">=19.0.0 <20.0.0"
-    react-dom: ">=19.0.0 <20.0.0"
-  peerDependenciesMeta:
-    next:
-      optional: true
-    react:
-      optional: true
-    react-dom:
-      optional: true
-  checksum: 10c0/2771f36798732f328be7aa3bdd26b8023ec4e860cb5c8d6f4669f7863f86a10fda69c82e8a7e30f42ba43d18fc69a29ca84ac8f9c33b63bfeecc5f91b3fb368a
-  languageName: node
-  linkType: hard
-
 "@transloadit/zod@npm:7.7.0":
   version: 7.7.0
   resolution: "@transloadit/zod@npm:7.7.0"

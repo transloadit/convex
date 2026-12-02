@@ -70,7 +70,7 @@ describe('private media route', () => {
     expect(response.status).toBe(307)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     const location = new URL(response.headers.get('location') ?? '')
-    expect(decodeURIComponent(location.pathname)).toContain('builtin/file-serve@')
+    expect(decodeURIComponent(location.pathname)).toContain('builtin/storage-serve@')
     expect(location.searchParams.get('v')).toBe(video.version_id)
     expect(location.searchParams.has('download')).toBe(false)
     expect(fetchQuery.mock.calls[0]?.[1]).toMatchObject({
@@ -87,7 +87,7 @@ describe('private media route', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     const location = new URL(response.headers.get('location') ?? '')
     expect(location.hostname).toBe(`${workspace}.tlcdn.com`)
-    expect(decodeURIComponent(location.pathname)).toContain('builtin/file-preview@0.0.4')
+    expect(decodeURIComponent(location.pathname)).toContain('builtin/storage-preview@0.0.4')
     expect(location.searchParams.get('v')).toBe(receipt.version_id)
     expect(location.searchParams.get('sig')).toBeTruthy()
     // The Convex query receives the guest's cookie token and exactly the requested selection.
@@ -126,7 +126,7 @@ describe('private media route', () => {
     const response = await get(getStorageAssetHref(receipt, { action: 'download' }))
     expect(response.status).toBe(307)
     const location = new URL(response.headers.get('location') ?? '')
-    expect(decodeURIComponent(location.pathname)).toContain('builtin/file-serve@')
+    expect(decodeURIComponent(location.pathname)).toContain('builtin/storage-serve@')
     expect(location.searchParams.get('download')).toBe('canary.jpg')
     expect(fetchQuery.mock.calls[0]?.[1]).toMatchObject({ action: 'download' })
   })

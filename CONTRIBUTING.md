@@ -146,8 +146,10 @@ posters. Use the published Viewer alpha and SDK versions pinned in `package.json
 R2 public links retain their external lifecycle; the demo no longer renders or manages those objects.
 They are not migrated or made private by this code change.
 
-Viewer 0.5.0 signs exact-version delivery through `builtin/file-preview@0.0.4` and
-`builtin/file-serve@0.0.3`. A Yarn patch selects these canonical API2 names until Viewer adopts them.
+Viewer 0.5.0 signs exact-version delivery through `builtin/storage-preview@0.0.4` and
+`builtin/storage-serve@0.0.3`. API2 also accepts the canonical `file-preview` and `file-serve`
+names, but only on releases that include the rename; keep the original names until API2 is fully
+rolled out and Viewer reads canonical names from the shared Builtin catalog.
 The example copies Viewer's worker, character maps, fonts and decoders into its public assets on
 dev and build. PDF.js fetches a renewable signed original directly from the Workspace CDN, which
 must support CORS for GET and expose range headers for incremental loading.
