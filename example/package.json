@@ -10,7 +10,7 @@
   "dependencies": {
     "@auth/core": "^0.41.3",
     "@convex-dev/auth": "^0.0.95",
-    "@transloadit/convex": "0.6.1",
+    "@transloadit/convex": "0.7.0",
     "@transloadit/node": "6.11.0",
     "@transloadit/viewer": "0.5.0",
     "@transloadit/zod": "7.7.0",
