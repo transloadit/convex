@@ -70,7 +70,7 @@ describe('private media route', () => {
     expect(response.status).toBe(307)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     const location = new URL(response.headers.get('location') ?? '')
-    expect(decodeURIComponent(location.pathname)).toContain('builtin/storage-serve@')
+    expect(decodeURIComponent(location.pathname)).toContain('builtin/storage-serve@0.0.3')
     expect(location.searchParams.get('v')).toBe(video.version_id)
     expect(location.searchParams.has('download')).toBe(false)
     expect(fetchQuery.mock.calls[0]?.[1]).toMatchObject({
@@ -126,7 +126,7 @@ describe('private media route', () => {
     const response = await get(getStorageAssetHref(receipt, { action: 'download' }))
     expect(response.status).toBe(307)
     const location = new URL(response.headers.get('location') ?? '')
-    expect(decodeURIComponent(location.pathname)).toContain('builtin/storage-serve@')
+    expect(decodeURIComponent(location.pathname)).toContain('builtin/storage-serve@0.0.3')
     expect(location.searchParams.get('download')).toBe('canary.jpg')
     expect(fetchQuery.mock.calls[0]?.[1]).toMatchObject({ action: 'download' })
   })

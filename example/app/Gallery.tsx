@@ -12,6 +12,7 @@ import {
   thumbnailSizes,
 } from '../lib/gallery'
 import { selectGalleryMedia, useGalleryLocation } from '../lib/gallery-location'
+import { GalleryIcon } from './GalleryIcon'
 import { GalleryPdf } from './GalleryPdf'
 import { ShareMemory } from './ShareMemory'
 
@@ -235,14 +236,23 @@ function GalleryViewer({
           {item ? <ShareMemory id={item.id} name={item.name || t('moment')} /> : null}
           {item?.original ? (
             <a
-              className="viewer-download"
+              className="viewer-action"
+              aria-label={t('download')}
+              title={t('download')}
               href={getStorageAssetHref(item.original, { action: 'download' })}
             >
-              {t('download')}
+              <GalleryIcon name="download" />
             </a>
           ) : null}
-          <button ref={closeRef} type="button" onClick={close} aria-label={t('close')}>
-            ×
+          <button
+            ref={closeRef}
+            className="viewer-action"
+            type="button"
+            onClick={close}
+            aria-label={t('close')}
+            title={t('close')}
+          >
+            <GalleryIcon name="close" />
           </button>
         </div>
       </div>
@@ -258,13 +268,17 @@ function GalleryViewer({
           <p role={pending ? 'status' : 'alert'}>{pending ? t('loading') : t('unavailable')}</p>
         )}
       </div>
-      <div className="viewer-toolbar viewer-navigation">
+      <nav className="viewer-toolbar viewer-navigation" aria-label={t('album')}>
         <button ref={previousRef} type="button" onClick={onPrevious} disabled={position <= 0}>
+          <GalleryIcon name="previous" />
           {t('previous')}
         </button>
-        <span aria-live="polite">
-          {item && position >= 0 ? t('position', { current: position + 1, total }) : ''}
-        </span>
+        <div className="viewer-position">
+          <span>{t('album')}</span>
+          <span aria-live="polite">
+            {item && position >= 0 ? t('position', { current: position + 1, total }) : ''}
+          </span>
+        </div>
         <button
           ref={nextRef}
           type="button"
@@ -272,8 +286,9 @@ function GalleryViewer({
           disabled={position < 0 || position >= total - 1}
         >
           {t('next')}
+          <GalleryIcon name="next" />
         </button>
-      </div>
+      </nav>
     </dialog>
   )
 }

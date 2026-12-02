@@ -722,6 +722,15 @@ summary:focus-visible {
 }
 
 .gallery-viewer {
+  --viewer-surface: #f7f6f2;
+  --viewer-panel: #fdfcf8;
+  --viewer-desk: #e8e9e1;
+  --viewer-ink: #2e3329;
+  --viewer-muted: #5e6558;
+  --viewer-line: #cdd1c4;
+  --viewer-control: #7a826f;
+  --viewer-focus: #506438;
+  color-scheme: light;
   width: 100vw;
   height: 100dvh;
   max-width: none;
@@ -730,9 +739,23 @@ summary:focus-visible {
   padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
     max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   border: 0;
-  background: #191714;
-  color: #fff7ec;
+  background: var(--viewer-surface);
+  color: var(--viewer-ink);
   font-family: var(--ui-font);
+}
+
+@media (prefers-color-scheme: dark) {
+  .gallery-viewer {
+    --viewer-surface: #1d201b;
+    --viewer-panel: #282d25;
+    --viewer-desk: #161914;
+    --viewer-ink: #f4f3eb;
+    --viewer-muted: #b7bfaf;
+    --viewer-line: #4a5244;
+    --viewer-control: #89937f;
+    --viewer-focus: #c2d6a5;
+    color-scheme: dark;
+  }
 }
 
 .gallery-viewer[open] {
@@ -753,7 +776,11 @@ summary:focus-visible {
   gap: 16px;
 }
 
-.viewer-toolbar p {
+.viewer-caption p {
+  font:
+    500 clamp(18px, 2vw, 25px) / 1.25 "Iowan Old Style",
+    Georgia,
+    serif;
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -766,20 +793,37 @@ summary:focus-visible {
   display: block;
   margin-top: 4px;
   font-size: 12px;
-  color: #c2c4b7;
+  color: var(--viewer-muted);
   overflow-wrap: anywhere;
 }
 
-.viewer-toolbar button {
-  flex-shrink: 0;
+.viewer-action,
+.viewer-navigation button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
-  padding: 10px 18px;
-  border: 1px solid #847466;
+  border: 1px solid var(--viewer-control);
   border-radius: 999px;
-  background: transparent;
+  background: var(--viewer-panel);
   color: inherit;
-  font: inherit;
+  font: 600 14px / 1.2 var(--ui-font);
   cursor: pointer;
+}
+
+.viewer-action {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.viewer-action:hover,
+.viewer-navigation button:enabled:hover {
+  background: var(--viewer-desk);
+}
+
+.viewer-toolbar :is(button, a, input):focus-visible {
+  outline-color: var(--viewer-focus);
 }
 
 .viewer-toolbar button:disabled {
@@ -822,14 +866,13 @@ summary:focus-visible {
   position: relative;
   display: flex;
   flex-shrink: 0;
-  flex-wrap: wrap;
-  max-width: 100%;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
 }
 
 .viewer-share {
+  display: flex;
   font-size: 13px;
 }
 
@@ -841,13 +884,13 @@ summary:focus-visible {
   z-index: 1;
   width: min(300px, calc(100vw - 40px));
   padding: 12px;
-  background: #191714;
-  border: 1px solid #847466;
+  background: var(--viewer-panel);
+  border: 1px solid var(--viewer-control);
   border-radius: 8px;
 }
 
 .viewer-share-feedback p {
-  margin-bottom: 8px;
+  margin: 0 0 8px;
   white-space: normal;
 }
 
@@ -867,18 +910,6 @@ summary:focus-visible {
   font: 14px / 1.5 var(--ui-font);
 }
 
-.viewer-download {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 10px 18px;
-  border: 1px solid #847466;
-  border-radius: 999px;
-  color: inherit;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
 .gallery-more {
   display: block;
   margin: 24px auto 0;
@@ -888,20 +919,6 @@ summary:focus-visible {
   margin: 0 0 16px;
   color: #8b382a;
   font: 13px / 1.5 var(--ui-font);
-}
-
-/* On narrow screens the photo name gets its own line instead of being cut off by the actions. */
-@media (max-width: 640px) {
-  .viewer-toolbar:not(.viewer-navigation) {
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .viewer-toolbar:not(.viewer-navigation) .viewer-caption {
-    flex: 1 1 100%;
-  }
-  .viewer-actions {
-    margin-left: auto;
-  }
 }
 
 .viewer-stage img,
@@ -916,7 +933,45 @@ summary:focus-visible {
 }
 
 .viewer-navigation {
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  border-top: 1px solid var(--viewer-line);
+  padding-top: 12px;
+}
+.viewer-navigation button {
+  gap: 8px;
+  padding: 8px 14px;
+}
+.viewer-navigation button:first-child {
+  justify-self: start;
+}
+.viewer-navigation button:last-child {
+  justify-self: end;
+}
+.viewer-navigation svg {
+  flex: none;
+}
+.viewer-position {
+  display: grid;
+  text-align: center;
+  color: var(--viewer-muted);
+  font: 500 13px / 1.4 var(--ui-font);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .gallery-viewer {
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .gallery-viewer[open] {
+    gap: 12px;
+  }
+  .viewer-navigation button {
+    gap: 4px;
+    padding-inline: 8px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -994,30 +1049,40 @@ summary:focus-visible {
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.2);
 }
 .toast-success {
-  display: flex;
-  flex-wrap: wrap;
+  --toast-line: #dfe0d6;
+  --toast-check: #e9eddf;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 44px;
   align-items: center;
   gap: 12px;
-  border: 1px solid #dfe0d6;
+  border: 1px solid var(--toast-line);
   background: #fdfcf8;
   color: var(--accent);
   border-radius: 18px;
   animation: toast-arrive 220ms ease-out;
 }
+@media (prefers-color-scheme: dark) {
+  .toast-success {
+    --toast-line: #596250;
+    --toast-check: #3a4531;
+    background: #282d25;
+    color: #f4f3eb;
+  }
+}
 .toast-text {
-  /* On phones the action wraps below the message instead of squeezing it. */
-  flex: 1 1 12em;
+  grid-column: 2;
 }
 .toast-action {
-  flex-shrink: 0;
+  grid-column: 2;
+  justify-self: start;
+  max-width: 100%;
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid #dfe0d6;
+  border: 1px solid var(--toast-line);
   border-radius: 999px;
   background: transparent;
-  color: var(--accent);
+  color: inherit;
   font: 600 13px / 1 var(--ui-font);
-  white-space: nowrap;
   cursor: pointer;
 }
 .toast-check {
@@ -1027,14 +1092,15 @@ summary:focus-visible {
   height: 32px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: #e9eddf;
+  background: var(--toast-check);
   font-size: 18px;
 }
 .toast-success .toast-dismiss {
-  flex-shrink: 0;
+  grid-area: 1 / 3;
+  align-self: start;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: inherit;
   font-size: 20px;
   min-width: 44px;
   min-height: 44px;
@@ -1079,6 +1145,16 @@ summary:focus-visible {
   overflow-wrap: anywhere;
 }
 .viewer-slide .album-pdf {
+  --tl-viewer-background: var(--viewer-panel);
+  --tl-viewer-toolbar-background: var(--viewer-panel);
+  --tl-viewer-desk: var(--viewer-desk);
+  --tl-viewer-color: var(--viewer-ink);
+  --tl-viewer-border: var(--viewer-line);
+  --tl-viewer-control-border: var(--viewer-control);
+  --tl-viewer-focus: var(--viewer-focus);
+  --tl-viewer-page-edge: var(--viewer-control);
+  --tl-viewer-font: 1rem / 1.5 var(--ui-font);
+
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -1106,7 +1182,8 @@ summary:focus-visible {
   transform: translateX(-50%);
   padding: 8px 14px;
   border-radius: 999px;
-  background: #191714dd;
+  background: var(--viewer-panel);
+  color: var(--viewer-ink);
   font: 14px var(--ui-font);
 }
 .viewer-error {

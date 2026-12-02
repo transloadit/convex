@@ -58,6 +58,62 @@ test('a guest opens the PDF and pages through it inside the same gallery slide',
   }
 })
 
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.each([390, 1280])(
+    `photos and PDF pages in the ${colorScheme} lightbox at %ipx`,
+    async (width) => {
+      const page = await browser.newPage({
+        baseURL: fixture.url,
+        colorScheme,
+        reducedMotion: 'reduce',
+        viewport: { width, height: width === 390 ? 844 : 800 },
+      })
+      try {
+        await page.goto('/?documents=1')
+        const dialog = page.getByRole('dialog')
+        for (const [kind, name] of [
+          ['photo', 'photo-1.jpg'],
+          ['pdf', 'program.pdf'],
+        ] as const) {
+          await page.getByRole('button', { name: `View ${name}` }).click()
+          await browserExpect(dialog.locator('.viewer-slide[data-ready=true]')).toBeVisible()
+          const album = dialog.getByRole('navigation', { name: 'Album', exact: true })
+          await browserExpect(album.getByRole('button', { name: 'Next item' })).toBeInViewport()
+          const controls = await dialog.locator('.viewer-action').evaluateAll((buttons) =>
+            buttons.map((button) => {
+              const { width, height, y } = button.getBoundingClientRect()
+              return { width, height, y }
+            }),
+          )
+          expect(controls).toHaveLength(3)
+          for (const control of controls) {
+            expect(control).toEqual({ width: 44, height: 44, y: controls[0]?.y })
+          }
+          if (process.env.E2E_SCREENSHOT_DIR) {
+            await mkdir(process.env.E2E_SCREENSHOT_DIR, { recursive: true })
+            await page.screenshot({
+              path: join(
+                process.env.E2E_SCREENSHOT_DIR,
+                `demo-${kind}-${colorScheme}-${width}.png`,
+              ),
+            })
+          }
+          if (kind === 'pdf') {
+            const pages = dialog.getByRole('navigation', { name: 'PDF navigation' })
+            await pages.getByRole('button', { name: 'Next page' }).click()
+            await browserExpect(dialog.getByText('Dinner and dancing')).toBeVisible()
+            await album.getByRole('button', { name: 'Previous item' }).click()
+            await browserExpect(page.getByRole('dialog', { name: 'photo-3.jpg' })).toBeVisible()
+          }
+          await dialog.getByRole('button', { name: 'Close viewer' }).click()
+        }
+      } finally {
+        await page.close()
+      }
+    },
+  )
+}
+
 test('next and rapid navigation never wait for a delayed image; Back/Forward and reload preserve exact media', async () => {
   const context = await browser.newContext({
     baseURL: fixture.url,
@@ -77,7 +133,7 @@ test('next and rapid navigation never wait for a delayed image; Back/Forward and
     await page.goto('/')
     await page.getByRole('button', { name: 'View photo-1.jpg' }).click()
     await browserExpect(page.getByRole('dialog', { name: 'photo-1.jpg' })).toBeVisible()
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Next item', exact: true }).click()
     const second = page.getByRole('dialog', { name: 'photo-2.jpg' })
     await browserExpect(second).toBeVisible({ timeout: 1000 })
     await browserExpect(second.getByRole('status')).toHaveText('Loading photo…')
@@ -89,7 +145,7 @@ test('next and rapid navigation never wait for a delayed image; Back/Forward and
         path: join(process.env.E2E_SCREENSHOT_DIR, 'gallery-delayed-next.png'),
       })
     }
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Next item', exact: true }).click()
     await browserExpect(page.getByRole('dialog', { name: 'photo-3.jpg' })).toBeVisible({
       timeout: 1000,
     })
@@ -214,7 +270,7 @@ test('video readiness warms one neighboring photo without prefetching another vi
     await page.getByRole('button', { name: 'View photo-1.jpg' }).click()
     await browserExpect(page.getByRole('dialog').getByRole('status')).toHaveCount(0)
     expect(videos).toEqual([])
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Next item', exact: true }).click()
     const video = page.getByRole('dialog', { name: 'video-2.mp4' }).getByLabel('video-2.mp4')
     await browserExpect(video).toBeVisible({ timeout: 1000 })
     expect(new URL(page.url()).searchParams.get('media')).toBe(mediaId(2))
@@ -233,7 +289,7 @@ test('video readiness warms one neighboring photo without prefetching another vi
     await browserExpect.poll(() => fullPhotos.some((id) => id.startsWith('3'))).toBe(true)
     expect(videos.every((id) => id.startsWith('20'))).toBe(true)
     const navigationStarted = performance.now()
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Next item', exact: true }).click()
     const photo = page.getByRole('dialog', { name: 'photo-3.jpg' })
     await browserExpect(photo).toBeVisible({ timeout: 1000 })
     const navigationMs = performance.now() - navigationStarted
@@ -278,7 +334,7 @@ test.each([
       .poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState))
       .toBeGreaterThanOrEqual(2)
     expect(fullPhotos).toEqual([])
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Next item', exact: true }).click()
     await browserExpect(page.getByRole('dialog', { name: 'photo-3.jpg' })).toBeVisible()
     await browserExpect(page.getByRole('dialog').getByRole('status')).toHaveCount(0)
     expect(fullPhotos.some((id) => id.startsWith('3'))).toBe(true)
@@ -295,16 +351,20 @@ test('keyboard navigation remains inside the viewer when a focused boundary butt
   try {
     await page.goto('/')
     await page.getByRole('button', { name: 'View photo-2.jpg' }).click()
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: 'Next item', exact: true }).click()
     await browserExpect(page.getByRole('dialog', { name: 'photo-3.jpg' })).toBeVisible()
-    await browserExpect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
-    await browserExpect(page.getByRole('button', { name: 'Previous', exact: true })).toBeFocused()
+    await browserExpect(page.getByRole('button', { name: 'Next item', exact: true })).toBeDisabled()
+    await browserExpect(
+      page.getByRole('button', { name: 'Previous item', exact: true }),
+    ).toBeFocused()
     await page.keyboard.press('ArrowLeft')
     await browserExpect(page.getByRole('dialog', { name: 'photo-2.jpg' })).toBeVisible()
-    await page.getByRole('button', { name: 'Previous', exact: true }).click()
+    await page.getByRole('button', { name: 'Previous item', exact: true }).click()
     await browserExpect(page.getByRole('dialog', { name: 'photo-1.jpg' })).toBeVisible()
-    await browserExpect(page.getByRole('button', { name: 'Previous', exact: true })).toBeDisabled()
-    await browserExpect(page.getByRole('button', { name: 'Next', exact: true })).toBeFocused()
+    await browserExpect(
+      page.getByRole('button', { name: 'Previous item', exact: true }),
+    ).toBeDisabled()
+    await browserExpect(page.getByRole('button', { name: 'Next item', exact: true })).toBeFocused()
     await page.keyboard.press('ArrowRight')
     await browserExpect(page.getByRole('dialog', { name: 'photo-2.jpg' })).toBeVisible()
     await page.keyboard.press('Escape')
@@ -340,7 +400,7 @@ test('backward navigation warms only the previous neighbor after the current pho
   try {
     await page.goto(`/?media=${mediaId(3)}`)
     await browserExpect(page.getByRole('dialog').getByRole('status')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Previous', exact: true }).click()
+    await page.getByRole('button', { name: 'Previous item', exact: true }).click()
     await browserExpect(page.getByRole('dialog', { name: 'photo-2.jpg' })).toBeVisible()
     await browserExpect(page.getByRole('status')).toHaveText('Loading photo…')
     expect(fullPhotos.some((id) => id.startsWith('1'))).toBe(false)
@@ -394,8 +454,10 @@ test('a shared photo outside loaded pages has no invented neighbors or gallery p
   try {
     await page.goto(`/?media=${mediaId(99)}`)
     await browserExpect(page.getByRole('dialog', { name: 'photo-99.jpg' })).toBeVisible()
-    await browserExpect(page.getByRole('button', { name: 'Previous', exact: true })).toBeDisabled()
-    await browserExpect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
+    await browserExpect(
+      page.getByRole('button', { name: 'Previous item', exact: true }),
+    ).toBeDisabled()
+    await browserExpect(page.getByRole('button', { name: 'Next item', exact: true })).toBeDisabled()
     await page.keyboard.press('ArrowLeft')
     expect(new URL(page.url()).searchParams.get('media')).toBe(mediaId(99))
     await page.getByRole('button', { name: 'Close viewer' }).click()

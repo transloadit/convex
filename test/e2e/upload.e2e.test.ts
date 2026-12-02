@@ -555,7 +555,7 @@ describeE2e('e2e upload flow', () => {
           }
           await browserExpect(viewer.locator('.viewer-toolbar p')).not.toHaveText(photoTitle ?? '')
         } else {
-          await viewer.getByRole('button', { name: 'Previous' }).click()
+          await viewer.getByRole('button', { name: 'Previous item' }).click()
           await browserExpect(viewer.locator('.viewer-toolbar p')).toHaveText(photoTitle ?? '')
         }
       }
@@ -570,12 +570,12 @@ describeE2e('e2e upload flow', () => {
       )
       await allCards.first().getByRole('button').click()
       await browserExpect(viewer).toBeVisible()
-      await browserExpect(viewer.getByRole('button', { name: 'Previous' })).toBeDisabled()
+      await browserExpect(viewer.getByRole('button', { name: 'Previous item' })).toBeDisabled()
       await page.keyboard.press('ArrowRight')
       await browserExpect(viewer.locator('[aria-live="polite"]')).toHaveText(`2 / ${total}`)
-      await viewer.getByRole('button', { name: 'Previous' }).click()
+      await viewer.getByRole('button', { name: 'Previous item' }).click()
       await browserExpect(viewer.locator('[aria-live="polite"]')).toHaveText(`1 / ${total}`)
-      await browserExpect(viewer.getByRole('button', { name: 'Previous' })).toBeDisabled()
+      await browserExpect(viewer.getByRole('button', { name: 'Previous item' })).toBeDisabled()
       if (screenshots) {
         await page.screenshot({ path: join(screenshots, 'viewer-mobile.png') })
       }

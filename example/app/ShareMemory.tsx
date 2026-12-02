@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
+import { GalleryIcon } from './GalleryIcon'
 
 interface ShareState {
   id: string
@@ -41,8 +42,15 @@ export function ShareMemory({ id, name }: { id: string; name: string }) {
 
   return (
     <div className="viewer-share">
-      <button type="button" onClick={() => void share()} disabled={state.status === 'sharing'}>
-        {t('share')}
+      <button
+        type="button"
+        className="viewer-action"
+        aria-label={t('share')}
+        title={t('share')}
+        onClick={() => void share()}
+        disabled={state.status === 'sharing'}
+      >
+        <GalleryIcon name="share" />
       </button>
       {state.status === 'copied' ? (
         <span role="status" className="viewer-share-feedback">
