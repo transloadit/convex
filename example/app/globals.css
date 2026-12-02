@@ -1173,9 +1173,6 @@ summary:focus-visible {
   height: 100%;
   min-height: 0;
 }
-.viewer-slide .album-pdf:not([data-expanded]) {
-  max-inline-size: 56rem;
-}
 /* The menu starts below the toolbar. On landscape phones its last action needs to scroll. */
 .album-pdf .tl-pdf-actions[data-open] {
   max-block-size: calc(100cqh - 100%);

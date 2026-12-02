@@ -91,6 +91,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
             expect(control.height).toBeGreaterThanOrEqual(44)
             expect(control).toEqual(controls[0])
           }
+          if (kind === 'pdf') {
+            const more = dialog.getByRole('button', { name: 'More actions' })
+            if (await more.isVisible()) await more.click()
+            await dialog.getByRole('button', { name: 'Fit page' }).click()
+            await browserExpect(dialog.getByRole('img', { name: 'PDF page 1' })).toBeInViewport({
+              ratio: 0.99,
+            })
+          }
           if (process.env.E2E_SCREENSHOT_DIR) {
             await mkdir(process.env.E2E_SCREENSHOT_DIR, { recursive: true })
             await page.screenshot({
