@@ -225,7 +225,9 @@ function GalleryViewer({
     >
       <div className="viewer-toolbar">
         <div className="viewer-caption">
-          <p id={titleId}>{item?.name || t('moment')}</p>
+          <p id={titleId} title={item?.name}>
+            {item?.name || t('moment')}
+          </p>
           {item ? (
             <span className="viewer-credit">
               {item.uploadedBy ? t('addedBy', { name: item.uploadedBy }) : t('unknownContributor')}
@@ -274,7 +276,7 @@ function GalleryViewer({
           {t('previous')}
         </button>
         <div className="viewer-position">
-          <span>{t('album')}</span>
+          <span aria-hidden="true">{t('album')}</span>
           <span aria-live="polite">
             {item && position >= 0 ? t('position', { current: position + 1, total }) : ''}
           </span>

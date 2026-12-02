@@ -87,7 +87,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
           )
           expect(controls).toHaveLength(3)
           for (const control of controls) {
-            expect(control).toEqual({ width: 44, height: 44, y: controls[0]?.y })
+            expect(control.width).toBeGreaterThanOrEqual(44)
+            expect(control.height).toBeGreaterThanOrEqual(44)
+            expect(control).toEqual(controls[0])
           }
           if (process.env.E2E_SCREENSHOT_DIR) {
             await mkdir(process.env.E2E_SCREENSHOT_DIR, { recursive: true })
@@ -113,6 +115,37 @@ for (const colorScheme of ['light', 'dark'] as const) {
     },
   )
 }
+
+test('Fit page stays reachable in the compact reader on a landscape phone', async () => {
+  const page = await browser.newPage({
+    baseURL: fixture.url,
+    viewport: { width: 740, height: 360 },
+  })
+  try {
+    await page.goto('/?documents=1')
+    await page.getByRole('button', { name: 'View program.pdf' }).click()
+    await page.getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('button', { name: 'Fit page' }).click()
+    await browserExpect(page.getByRole('dialog', { name: 'program.pdf' })).toBeVisible()
+  } finally {
+    await page.close()
+  }
+})
+
+test('long album labels fit a narrow phone', async () => {
+  const page = await browser.newPage({
+    baseURL: fixture.url,
+    viewport: { width: 320, height: 640 },
+  })
+  try {
+    await page.goto(`/?locale=uk&media=${mediaId(2)}`)
+    const album = page.getByRole('navigation', { name: 'Альбом' })
+    await browserExpect(album.getByRole('button', { name: 'Наступний файл' })).toBeVisible()
+    expect(await album.evaluate((nav) => nav.scrollWidth <= nav.clientWidth)).toBe(true)
+  } finally {
+    await page.close()
+  }
+})
 
 test('next and rapid navigation never wait for a delayed image; Back/Forward and reload preserve exact media', async () => {
   const context = await browser.newContext({

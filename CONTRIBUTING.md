@@ -256,7 +256,7 @@ Notes:
   navigation, focus restoration, and phone-sized reduced-motion viewing. Set `E2E_SCREENSHOT_DIR`
   to a local directory to retain gallery/viewer screenshots.
 - Cloud QA deploys the checked-in `example/convex` sources against the packed module and uses the
-  root dependency versions; it no longer maintains a separate generated implementation.
+  example's backend dependency versions.
 
 ### Gallery timing measurements
 

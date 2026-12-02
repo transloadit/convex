@@ -9,13 +9,12 @@ type WriteAppFilesOptions = {
 
 export const writeAppFiles = async ({ projectDir, tgzPath }: WriteAppFilesOptions) => {
   const repoRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)))
-  const manifest = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8')) as {
+  const manifest = JSON.parse(await readFile(join(repoRoot, 'example/package.json'), 'utf8')) as {
     dependencies: Record<string, string>
-    devDependencies: Record<string, string>
   }
   const dependencies: Record<string, string> = { '@transloadit/convex': `file:${tgzPath}` }
   for (const name of ['@auth/core', '@convex-dev/auth', '@transloadit/zod', 'convex', 'zod']) {
-    dependencies[name] = manifest.dependencies[name] ?? manifest.devDependencies[name]
+    dependencies[name] = manifest.dependencies[name]
   }
 
   await mkdir(projectDir, { recursive: true })
