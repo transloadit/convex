@@ -2,7 +2,6 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Route } from '@playwright/test'
 import { describe, expect, test, vi } from 'vitest'
 import {
   type CleanupConvex,
@@ -402,6 +401,7 @@ describe('production verification teardown', () => {
     expect(() =>
       verifyProduction(
         (journal) => {
+          recordVerificationUpload(journal, { userId: 'guest' })
           recordVerificationUpload(journal, { uploadId })
           recordVerificationUpload(journal, { uploadId, assemblyId })
           throw new Error('Browser assertion failed')
@@ -411,12 +411,16 @@ describe('production verification teardown', () => {
         },
       ),
     ).toThrow('Browser assertion failed')
-    expect(selected).toEqual(new Map([[uploadId, new Set([assemblyId])]]))
+    expect(selected).toEqual({
+      userId: 'guest',
+      pending: new Set(),
+      uploads: new Map([[uploadId, new Set([assemblyId])]]),
+    })
     if (!selected) throw new Error('Teardown did not read the journal')
     return exerciseSelection(selected)
   })
 
-  async function exerciseSelection(selected: Map<string, Set<string>>) {
+  async function exerciseSelection(selected: ReturnType<typeof readVerificationUploads>) {
     const moved = new Map([
       ['original', `${own}photo.png`],
       ['rendition', `${own}video.mp4`],
@@ -434,12 +438,12 @@ describe('production verification teardown', () => {
     await cleanVerificationUploads(
       convex,
       storage,
-      { prefix: async () => own, finish, settle },
+      { reservations: async () => [{ uploadId, storagePrefix: own }], finish, settle },
       selected,
       prefix,
     )
-    expect(settle).toHaveBeenCalledWith(assemblyId, uploadId)
-    expect(finish).toHaveBeenCalledWith(uploadId, [assemblyId])
+    expect(settle).toHaveBeenCalledWith(assemblyId, uploadId, 'guest')
+    expect(finish).toHaveBeenCalledWith('guest', uploadId, [assemblyId])
     expect([...deleted].sort()).toEqual(['original', 'partial', 'rendition'])
     expect(rows.map((r) => r.assetId)).toEqual(['other-guest', 'older-run'])
     expect(calls).not.toContain('purge')
@@ -456,8 +460,16 @@ describe('production verification teardown', () => {
       cleanVerificationUploads(
         convex,
         storage,
-        { prefix: async () => own, finish, settle: async () => [] },
-        new Map([[uploadId, new Set([assemblyId])]]),
+        {
+          reservations: async () => [{ uploadId, storagePrefix: own }],
+          finish,
+          settle: async () => [],
+        },
+        {
+          userId: 'guest',
+          pending: new Set<string>(),
+          uploads: new Map([[uploadId, new Set([assemblyId])]]),
+        },
         prefix,
       ),
     ).rejects.toThrow('Incomplete verification')
@@ -473,34 +485,103 @@ describe('production verification teardown', () => {
   })
 })
 
-test('Assembly creation journals the signed upload before POST and the Assembly before releasing its response', async () => {
-  const uploadId = '27025e84-4a1f-4219-a4f5-93173ebe196c'
-  const assemblyId = '3ea4bad75d18402da65bf7778a49f32a'
-  const form = new FormData()
-  form.append('params', JSON.stringify({ fields: { uploadId } }))
-  const request = new Response(form)
-  const body = await request.text()
-  const dir = mkdtempSync(join(tmpdir(), 'journal-test-'))
-  const journal = join(dir, 'uploads.jsonl')
-  try {
-    await journalAssemblyCreation(
+test.each([200, 400])(
+  'journals a native HTTP %s creation response before Uppy receives it',
+  async (status) => {
+    const uploadId = '27025e84-4a1f-4219-a4f5-93173ebe196c'
+    const assemblyId = '3ea4bad75d18402da65bf7778a49f32a'
+    const form = new FormData()
+    form.append('params', JSON.stringify({ fields: { uploadId } }))
+    form.append('num_expected_upload_files', '1')
+    const dir = mkdtempSync(join(tmpdir(), 'journal-test-'))
+    const journal = join(dir, 'uploads.jsonl')
+    try {
+      recordVerificationUpload(journal, { userId: 'guest' })
+      vi.stubGlobal('recordVerificationAssembly', (uploadId: string, assemblyId?: string) =>
+        recordVerificationUpload(journal, { uploadId, assemblyId }),
+      )
+      vi.stubGlobal('fetch', () => {
+        expect(readVerificationUploads(journal).uploads.get(uploadId)).toEqual(new Set())
+        return Response.json({ assembly_id: assemblyId }, { status })
+      })
+      journalAssemblyCreation()
+      const result = await fetch('https://example.invalid/assemblies', {
+        method: 'POST',
+        body: form,
+      })
+      expect(result.status).toBe(status)
+      expect(await result.json()).toEqual({ assembly_id: assemblyId })
+      expect(readVerificationUploads(journal).uploads.get(uploadId)).toEqual(new Set([assemblyId]))
+    } finally {
+      vi.unstubAllGlobals()
+      rmSync(dir, { recursive: true })
+    }
+  },
+)
+
+test('both verification and teardown failures reach the caller', () => {
+  const verify = new Error('Verification failed')
+  const cleanup = new Error('Cleanup failed')
+  expect(() =>
+    verifyProduction(
+      () => {
+        throw verify
+      },
+      () => {
+        throw cleanup
+      },
+    ),
+  ).toThrow(expect.objectContaining({ errors: [verify, cleanup] }))
+})
+
+test('an unacknowledged Assembly keeps its reservation for reconciliation', async () => {
+  const { convex } = fakeConvex([])
+  const { storage } = fakeStorage([])
+  const finish = vi.fn()
+  await expect(
+    cleanVerificationUploads(
+      convex,
+      storage,
       {
-        request: () => ({
-          method: () => 'POST',
-          postData: () => body,
-          headers: () => ({ 'content-type': request.headers.get('content-type') }),
-        }),
-        fetch: async () => {
-          expect(readVerificationUploads(journal).get(uploadId)).toEqual(new Set())
-          return { ok: () => true, json: async () => ({ assembly_id: assemblyId }) }
-        },
-        fulfill: async () => {
-          expect(readVerificationUploads(journal).get(uploadId)).toEqual(new Set([assemblyId]))
-        },
-      } as unknown as Route,
-      journal,
-    )
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+        reservations: async () => [{ uploadId: 'own', storagePrefix: prefix + 'own/' }],
+        finish,
+        settle: async () => [],
+      },
+      {
+        userId: 'guest',
+        pending: new Set(['own']),
+        uploads: new Map([['own', new Set<string>()]]),
+      },
+      prefix,
+    ),
+  ).rejects.toThrow('Incomplete verification')
+  expect(finish).not.toHaveBeenCalled()
+})
+
+test('verification refuses a mismatched deployment before reading any reservations', async () => {
+  const { convex } = fakeConvex([])
+  const { storage } = fakeStorage([])
+  const reservations = vi.fn()
+  await expect(
+    cleanVerificationUploads(
+      convex,
+      storage,
+      { reservations, settle: vi.fn(), finish: vi.fn() },
+      { userId: 'guest', uploads: new Map(), pending: new Set() },
+      'convex-demo/',
+    ),
+  ).rejects.toThrow('expected deployment namespace')
+  expect(reservations).not.toHaveBeenCalled()
+})
+
+test('teardown closes the browser journal before taking its snapshot', () => {
+  let browserPath = ''
+  verifyProduction(
+    (path) => {
+      browserPath = path
+    },
+    () => {
+      expect(() => recordVerificationUpload(browserPath, { userId: 'late' })).toThrow()
+    },
+  )
 })

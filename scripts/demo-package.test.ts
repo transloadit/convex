@@ -1,16 +1,20 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { getPackages } from '@manypkg/get-packages'
+import { anyApi } from 'convex/server'
+import { convexTest } from 'convex-test'
 import { build } from 'esbuild'
 import { expect, test } from 'vitest'
 
-test('the wedding app resolves its exact published dependency instead of the repository', () => {
+test('the wedding app resolves the installed package at its pinned version', () => {
   const manifest = JSON.parse(readFileSync('example/package.json', 'utf8'))
   expect(
     execFileSync(process.execPath, ['scripts/check-demo-package.ts'], { encoding: 'utf8' }),
   ).toContain(
-    `Wedding demo uses published @transloadit/convex@${manifest.dependencies['@transloadit/convex']}`,
+    `Wedding demo resolves installed @transloadit/convex@${manifest.dependencies['@transloadit/convex']}`,
   )
 })
 
@@ -41,4 +45,21 @@ test('the hosted backend bundles the installed component without a repository-so
   const paths = Object.keys(result.metafile.inputs)
   expect(paths.some((path) => path.includes('node_modules/@transloadit/convex/'))).toBe(true)
   expect(paths.some((path) => path.startsWith('src/'))).toBe(false)
+})
+
+test('the installed demo component retires an Assembly and rejects a late status update', async () => {
+  // The version-scoped Yarn backport can be dropped when the demo installs the release
+  // containing retireAssembly. Exercise the same entry point Convex deploy resolves.
+  const resolver = createRequire(new URL('../example/package.json', import.meta.url))
+  const config = pathToFileURL(resolver.resolve('@transloadit/convex/convex.config'))
+  await import(config.href)
+  const load = (file: string) => import(new URL(file, config).href)
+  const t = convexTest((await load('schema.js')).default, {
+    './_generated/server.js': () => load('_generated/server.js'),
+    './lib.js': () => load('lib.js'),
+  })
+  const assemblyId = 'installed-assembly'
+  await t.mutation(anyApi.lib.retireAssembly, { assemblyId, album: 'demo', uploadId: 'owned' })
+  await t.mutation(anyApi.lib.upsertAssembly, { assemblyId })
+  expect(await t.query(anyApi.lib.getAssemblyStatus, { assemblyId })).toBeNull()
 })

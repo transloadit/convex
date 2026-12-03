@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   pack:
@@ -292,6 +292,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
       - name: Verify the live production gallery and remove its uploads
+        id: verification
         run: node scripts/verify-production.ts --expected-prefix=convex-demo/little-aardvark-87/wedding-gallery/
         env:
           CONVEX_ADMIN_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
@@ -305,3 +306,11 @@ jobs:
           PLAYWRIGHT_SKIP_INSTALL: "1"
           PLAYWRIGHT_CHROMIUM_CHANNEL: chrome
           VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
+
+      - name: Save the journal for a cleanup retry
+        if: always() && steps.verification.outcome != 'success' && steps.verification.outputs.journal != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verification-uploads-${{ github.run_attempt }}
+          path: ${{ steps.verification.outputs.journal }}
+          if-no-files-found: ignore

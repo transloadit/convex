@@ -26,9 +26,12 @@ for (const arg of process.argv.slice(2)) {
   }
   if (arg.startsWith('--')) {
     const [key, value] = arg.slice(2).split('=')
-    if (key) {
-      argMap.set(key, value ?? '')
+    if (!key || !['album', 'expected-prefix', 'older-than', 'verification-journal'].includes(key)) {
+      throw new Error('Unknown demo cleanup option')
     }
+    argMap.set(key, value ?? '')
+  } else {
+    throw new Error('Expected a named demo cleanup option')
   }
 }
 
@@ -157,13 +160,14 @@ const storage: CleanupStorage | undefined =
 
 const verificationJournal = argMap.get('verification-journal')
 if (verificationJournal !== undefined) {
+  for (const flag of ['dry-run', 'older-than', 'skip-storage']) {
+    if (argMap.has(flag))
+      throw new Error(`--${flag} cannot be combined with --verification-journal`)
+  }
   if (
     typeof verificationJournal !== 'string' ||
     !verificationJournal ||
     !expectedStoragePrefix ||
-    dryRun ||
-    olderThan !== undefined ||
-    argMap.has('skip-storage') ||
     !storage ||
     !transloadit
   ) {
@@ -173,13 +177,18 @@ if (verificationJournal !== undefined) {
     convex,
     storage,
     {
-      prefix: (uploadId) =>
-        client.query('storageCleanup:verificationPrefix', { album, uploadId }) as never,
-      settle: async (assemblyId, uploadId) => {
+      reservations: (userId, recordedUploadIds) =>
+        client.query('storageCleanup:verificationUploads', {
+          album,
+          userId,
+          recordedUploadIds,
+        }) as never,
+      settle: async (assemblyId, uploadId, userId) => {
         const status = await transloadit.getAssembly(assemblyId)
         if (
           status.assembly_id !== assemblyId ||
           status.fields?.uploadId !== uploadId ||
+          status.fields?.userId !== userId ||
           status.fields?.album !== album
         ) {
           throw new Error('Assembly does not belong to this upload')
@@ -192,9 +201,10 @@ if (verificationJournal !== undefined) {
           workspace: storage.workspace,
         }).map(({ asset }) => asset)
       },
-      finish: (uploadId, assemblyIds) =>
+      finish: (userId, uploadId, assemblyIds) =>
         client.mutation('storageCleanup:finishVerificationUpload', {
           album,
+          userId,
           uploadId,
           assemblyIds,
         }),

@@ -92,27 +92,44 @@ export const fail = internalMutation({
   handler: (ctx, args) => ctx.runMutation(components.transloadit.lib.failStoredAssetDeletion, args),
 })
 
-// Resolve the destination from the same reservation the signer created before issuing the options.
-export const verificationPrefix = internalQuery({
-  args: { album: v.string(), uploadId: v.string() },
-  handler: async (ctx, { album, uploadId }) => {
-    const upload = await ctx.db
+// The QA runner records the identity returned by guests:viewer after fresh admission. Guest
+// names and browser-supplied upload/Assembly IDs alone never establish deletion authority.
+export const verificationUploads = internalQuery({
+  args: { album: v.string(), userId: v.string(), recordedUploadIds: v.array(v.string()) },
+  handler: async (ctx, { album, userId, recordedUploadIds }) => {
+    for (const uploadId of recordedUploadIds) {
+      const row = await ctx.db
+        .query('uploads')
+        .withIndex('by_uploadId', (q) => q.eq('uploadId', uploadId))
+        .unique()
+      // Missing reservations can already have been cleaned by a previous attempt.
+      if (row && (row.album !== album || row.userId !== userId))
+        throw new Error('Upload belongs to another guest or album')
+    }
+    const uploads = await ctx.db
       .query('uploads')
-      .withIndex('by_uploadId', (q) => q.eq('uploadId', uploadId))
-      .unique()
-    if (upload && upload.album !== album) throw new Error('Upload belongs to another album')
-    return upload?.storagePrefix ?? null
+      .withIndex('by_user', (q) => q.eq('userId', userId))
+      .collect()
+    return uploads
+      .filter((upload) => upload.album === album)
+      .map(({ uploadId, storagePrefix }) => ({ uploadId, storagePrefix }))
   },
 })
 
 export const finishVerificationUpload = internalMutation({
-  args: { album: v.string(), uploadId: v.string(), assemblyIds: v.array(v.string()) },
-  handler: async (ctx, { album, uploadId, assemblyIds }) => {
+  args: {
+    album: v.string(),
+    uploadId: v.string(),
+    userId: v.string(),
+    assemblyIds: v.array(v.string()),
+  },
+  handler: async (ctx, { album, uploadId, userId, assemblyIds }) => {
     const upload = await ctx.db
       .query('uploads')
       .withIndex('by_uploadId', (q) => q.eq('uploadId', uploadId))
       .unique()
     if (!upload) return
+    if (upload.userId !== userId) throw new Error('Upload belongs to another guest')
     if (upload.album !== album) throw new Error('Upload belongs to another album')
     for (const assemblyId of assemblyIds) {
       await ctx.runMutation(components.transloadit.lib.retireAssembly, {

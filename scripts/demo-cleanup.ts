@@ -2,6 +2,8 @@
 // tombstone) solely after Storage confirms the deletion, so an interrupted run is always safe to
 // repeat and nothing outside this deployment's demo prefix is ever deleted or forgotten.
 
+import type { readVerificationUploads } from './verification-uploads.ts'
+
 /** A canonical Storage receipt as the native catalog lists it. */
 export type StorageObject = {
   workspace: string
@@ -283,58 +285,67 @@ export const runDemoCleanup = async (
 }
 
 export type VerificationCleanup = {
-  prefix: (uploadId: string) => Promise<string | null>
-  settle: (assemblyId: string, uploadId: string) => Promise<StorageObject[]>
-  finish: (uploadId: string, assemblyIds: string[]) => Promise<unknown>
+  reservations: (
+    userId: string,
+    recordedUploadIds: string[],
+  ) => Promise<{ uploadId: string; storagePrefix?: string }[]>
+  settle: (assemblyId: string, uploadId: string, userId: string) => Promise<StorageObject[]>
+  finish: (userId: string, uploadId: string, assemblyIds: string[]) => Promise<unknown>
 }
 
 export async function cleanVerificationUploads(
   convex: CleanupConvex,
   storage: CleanupStorage,
   verification: VerificationCleanup,
-  uploads: Map<string, Set<string>>,
+  run: ReturnType<typeof readVerificationUploads>,
   expectedPrefix: string,
 ) {
   if (!expectedPrefix || (await convex.summary()).storagePrefix !== expectedPrefix) {
     throw new Error('Storage prefix does not match the expected deployment namespace')
   }
+  // An early navigation or login failure cannot have signed an upload.
+  if (!run.userId) {
+    if (run.uploads.size) throw new Error('Missing verification guest')
+    return { uploads: 0 }
+  }
+  const reservations = await verification.reservations(run.userId, [...run.uploads.keys()])
   const failures: string[] = []
-  for (const [uploadId, ids] of uploads) {
+  for (const { uploadId, storagePrefix: prefix } of reservations) {
+    let stage = 'checking the reserved upload prefix'
     try {
-      const prefix = await verification.prefix(uploadId)
-      // A completed teardown already removed this reservation.
-      if (prefix === null) continue
-      if (prefix !== `${expectedPrefix}${uploadId}/`) throw new Error('Unexpected upload prefix')
+      if (prefix !== `${expectedPrefix}${uploadId}/`) throw new Error(stage)
+      const ids = run.uploads.get(uploadId)
       const receipts: StorageObject[] = []
-      for (const id of ids) receipts.push(...(await verification.settle(id, uploadId)))
-      // Failed Assemblies can have written bytes without registering a Convex receipt.
+      stage = 'waiting for the recorded Assemblies'
+      for (const id of ids ?? [])
+        receipts.push(...(await verification.settle(id, uploadId, run.userId)))
+      stage = 'checking Storage paths and Workspace'
       receipts.push(...(await storage.list(prefix)))
       if (
         receipts.some(
           (asset) => asset.workspace !== storage.workspace || !asset.path.startsWith(prefix),
         )
-      ) {
-        throw new Error('Receipt is outside the verification upload')
-      }
+      )
+        throw new Error(stage)
       for (const assetId of new Set(receipts.map((asset) => asset.asset_id))) {
         const current = await storage.currentPath(assetId)
-        if (current !== null && !current.startsWith(prefix))
-          throw new Error('Verification asset has moved')
+        if (current !== null && !current.startsWith(prefix)) throw new Error(stage)
       }
+      stage = 'deleting assets through the Storage ledger'
       await convex.adoptForDeletion(receipts, prefix)
       const ledger = await drainStorageLedger(convex, storage, prefix, 100, true)
-      if (ledger.failed || ledger.outsidePrefix) throw new Error('Storage deletions still pending')
-      if ((await storage.list(prefix)).length)
-        throw new Error('Storage still contains verification assets')
-      await verification.finish(uploadId, [...ids])
-    } catch (error) {
-      // SDK errors can carry request credentials. Log only the affected upload and error code.
-      const code = (error as { code?: string })?.code
-      console.error('Verification cleanup failed for upload', uploadId, code ?? '')
-      failures.push(uploadId)
+      if (ledger.failed || ledger.outsidePrefix || (await storage.list(prefix)).length)
+        throw new Error(stage)
+      // No create request reached the browser for an unused reservation. A started request
+      // with a lost response may still produce a webhook, so keep its reservation for retry.
+      stage = 'reconciling an unacknowledged Assembly creation'
+      if (run.pending.has(uploadId) || (!ids?.size && receipts.length > 0)) throw new Error(stage)
+      stage = 'retiring Convex results'
+      await verification.finish(run.userId, uploadId, [...(ids ?? [])])
+    } catch {
+      failures.push(`${uploadId} while ${stage}`)
     }
   }
-  if (failures.length)
-    throw new Error(`Incomplete verification cleanup for uploads ${failures.join(', ')}`)
-  return { uploads: uploads.size }
+  if (failures.length) throw new Error(`Incomplete verification cleanup: ${failures.join(', ')}`)
+  return { uploads: reservations.length }
 }

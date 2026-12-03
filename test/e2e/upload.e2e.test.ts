@@ -5,7 +5,11 @@ import { expect as browserExpect, chromium } from '@playwright/test'
 import { ConvexHttpClient } from 'convex/browser'
 import { makeFunctionReference } from 'convex/server'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { journalAssemblyCreation } from '../../scripts/verification-uploads.ts'
+import {
+  journalAssemblyCreation,
+  readVerificationUploads,
+  recordVerificationUpload,
+} from '../../scripts/verification-uploads.ts'
 import { attachBrowserDiagnostics } from './support/diagnostics.js'
 import { runtime } from './support/runtime.js'
 import { sleep } from './support/sleep.js'
@@ -90,12 +94,6 @@ describeE2e('e2e upload flow', () => {
       }
 
       const journal = process.env.E2E_UPLOAD_JOURNAL
-      if (journal) {
-        await page.route('https://api2.transloadit.com/assemblies', (route) =>
-          journalAssemblyCreation(route, journal),
-        )
-      }
-
       const navigation = await page.goto(serverUrl, {
         waitUntil: 'domcontentloaded',
       })
@@ -229,6 +227,33 @@ describeE2e('e2e upload flow', () => {
         await enter.click()
         await browserExpect(entry).toBeHidden({ timeout: 30_000 })
         await browserExpect(page.getByTestId('open-upload')).toBeVisible()
+      }
+
+      if (journal) {
+        const token = await page.evaluate(
+          () =>
+            Object.entries(localStorage).find(([key]) => key.startsWith('__convexAuthJWT_'))?.[1],
+        )
+        if (!token) throw new Error('Missing verification guest session')
+        const client = new ConvexHttpClient(remoteConvexUrl, { logger: false })
+        client.setAuth(token)
+        const viewer = await client.query(makeFunctionReference<'query'>('guests:viewer'), {})
+        if (!viewer?.userId) throw new Error('Verification guest is not admitted')
+        // Admission creates a fresh account, even for an existing display name.
+        recordVerificationUpload(journal, { userId: viewer.userId })
+        await page.exposeFunction(
+          'recordVerificationAssembly',
+          (uploadId: string, assemblyId?: string) =>
+            recordVerificationUpload(journal, { uploadId, assemblyId }),
+        )
+        await page.addInitScript(journalAssemblyCreation)
+        await page.evaluate(journalAssemblyCreation)
+      }
+      const expectJournaled = (assemblyId: string | undefined) => {
+        if (journal)
+          expect(
+            [...readVerificationUploads(journal).uploads.values()].flatMap((ids) => [...ids]),
+          ).toContain(assemblyId)
       }
 
       const imagePath = join(fixturesDir, 'wedding-photo-01.png')
@@ -366,6 +391,7 @@ describeE2e('e2e upload flow', () => {
       const assemblyText = outcome.text
       const assemblyId = assemblyText?.replace('ID:', '').trim() ?? ''
       expect(assemblyId).not.toBe('')
+      expectJournaled(assemblyId)
       await browserExpect(page.getByTestId('upload-success')).toHaveText(
         '✓3 files successfully addedShow in album×',
         { timeout: timeouts.outcome },
@@ -673,6 +699,7 @@ describeE2e('e2e upload flow', () => {
         ?.replace('ID:', '')
         .trim()
       expect(secondAssemblyId).toBeTruthy()
+      expectJournaled(secondAssemblyId)
       expect(secondAssemblyId).not.toBe(assemblyId)
       await browserExpect(
         page.locator(

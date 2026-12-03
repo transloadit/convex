@@ -301,10 +301,17 @@ const writeAssembly = async (ctx: MutationCtx, args: ObjectType<typeof vUpsertAs
   return existing._id
 }
 
+const isRetired = (ctx: MutationCtx, assemblyId: string) =>
+  ctx.db
+    .query('retiredAssemblies')
+    .withIndex('by_assemblyId', (q) => q.eq('assemblyId', assemblyId))
+    .unique()
+
 export const upsertAssembly = internalMutation({
   args: vUpsertAssemblyArgs,
-  returns: v.id('assemblies'),
-  handler: writeAssembly,
+  returns: v.union(v.id('assemblies'), v.null()),
+  handler: async (ctx, args) =>
+    (await isRetired(ctx, args.assemblyId)) ? null : writeAssembly(ctx, args),
 })
 
 const writeResults = async (ctx: MutationCtx, args: ObjectType<typeof vReplaceResultsArgs>) => {
@@ -406,12 +413,7 @@ export const persistAssemblyStatus = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    if (
-      await ctx.db
-        .query('retiredAssemblies')
-        .withIndex('by_assemblyId', (q) => q.eq('assemblyId', args.assembly.assemblyId))
-        .unique()
-    ) {
+    if (await isRetired(ctx, args.assembly.assemblyId)) {
       // A late webhook or refresh must not recreate purged verification results.
       return null
     }
@@ -753,11 +755,7 @@ export const retireAssembly = mutation({
   args: { album: v.string(), assemblyId: v.string(), uploadId: v.string() },
   returns: v.null(),
   handler: async (ctx, { album, assemblyId, uploadId }) => {
-    const retired = await ctx.db
-      .query('retiredAssemblies')
-      .withIndex('by_assemblyId', (q) => q.eq('assemblyId', assemblyId))
-      .unique()
-    if (retired) return null
+    if (await isRetired(ctx, assemblyId)) return null
     const assembly = await ctx.db
       .query('assemblies')
       .withIndex('by_assemblyId', (q) => q.eq('assemblyId', assemblyId))
