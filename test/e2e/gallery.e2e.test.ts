@@ -52,6 +52,9 @@ test('a guest opens the PDF and pages through it inside the same gallery slide',
     await browserExpect(slide.getByText('Wedding ceremony')).toBeVisible()
     await page.keyboard.press('ArrowRight')
     await browserExpect(slide.getByText('Dinner and dancing')).toBeVisible()
+    // Album item 3 is still reachable, so this proves ArrowLeft pages the PDF only.
+    await page.keyboard.press('ArrowLeft')
+    await browserExpect(slide.getByText('Wedding ceremony')).toBeVisible()
     await browserExpect(page.getByRole('dialog', { name: 'program.pdf' })).toBeVisible()
   } finally {
     await page.close()
@@ -79,13 +82,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await browserExpect(dialog.locator('.viewer-slide[data-ready=true]')).toBeVisible()
           const album = dialog.getByRole('navigation', { name: 'Album', exact: true })
           await browserExpect(album.getByRole('button', { name: 'Next item' })).toBeInViewport()
-          const controls = await dialog.locator('.viewer-action').evaluateAll((buttons) =>
-            buttons.map((button) => {
-              const { width, height, y } = button.getBoundingClientRect()
-              return { width, height, y }
+          const controls = await Promise.all(
+            [
+              dialog.getByRole('button', { name: 'Share', exact: true }),
+              dialog.getByRole('link', { name: 'Download original' }),
+              dialog.getByRole('button', { name: 'Close viewer' }),
+            ].map(async (control) => {
+              const box = await control.boundingBox()
+              if (box == null) throw new Error('Header control is not rendered')
+              return { width: box.width, height: box.height, y: box.y }
             }),
           )
-          expect(controls).toHaveLength(3)
           for (const control of controls) {
             expect(control.width).toBeGreaterThanOrEqual(44)
             expect(control.height).toBeGreaterThanOrEqual(44)

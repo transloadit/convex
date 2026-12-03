@@ -1158,7 +1158,8 @@ summary:focus-visible {
   overflow-wrap: anywhere;
 }
 .viewer-slide .album-pdf {
-  --tl-viewer-background: var(--viewer-panel);
+  /* The reader fills the slide; space left below a fitted page should read as desk, not panel. */
+  --tl-viewer-background: var(--viewer-desk);
   --tl-viewer-toolbar-background: var(--viewer-panel);
   --tl-viewer-desk: var(--viewer-desk);
   --tl-viewer-color: var(--viewer-ink);
