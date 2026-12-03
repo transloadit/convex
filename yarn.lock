@@ -1997,6 +1997,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@transloadit/convex@patch:@transloadit/convex@npm%3A0.7.0#~/.yarn/patches/@transloadit-convex-npm-0.7.0-a13a21eb1d.patch":
+  version: 0.7.0
+  resolution: "@transloadit/convex@patch:@transloadit/convex@npm%3A0.7.0#~/.yarn/patches/@transloadit-convex-npm-0.7.0-a13a21eb1d.patch::version=0.7.0&hash=2ddd04"
+  dependencies:
+    "@transloadit/utils": "npm:4.11.0"
+    "@transloadit/zod": "npm:7.7.0"
+    convex-helpers: "npm:^0.1.124"
+  peerDependencies:
+    convex: ^1.43.0
+  dependenciesMeta:
+    esbuild:
+      built: true
+  checksum: 10c0/1efdb5a16764f18e296403f200d7766eca400593be1b2bcfad961fd427cc2e071b80378d955b11749fc3dd2688a1b835e4c0f59c14c18723448f2b8ff90f5a35
+  languageName: node
+  linkType: hard
+
 "@transloadit/convex@workspace:.":
   version: 0.0.0-use.local
   resolution: "@transloadit/convex@workspace:."

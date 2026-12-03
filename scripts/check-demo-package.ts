@@ -13,4 +13,4 @@ const installed = JSON.parse(readFileSync(packagePath, 'utf8'))
 // reject self-links so both the Vercel build and Convex deploy use the registry artifact.
 assert(packagePath.includes(`${sep}node_modules${sep}`), 'Demo resolved the repository package')
 assert.equal(installed.version, manifest.dependencies['@transloadit/convex'])
-console.log(`Wedding demo uses published @transloadit/convex@${installed.version}`)
+console.log(`Wedding demo resolves installed @transloadit/convex@${installed.version}`)
