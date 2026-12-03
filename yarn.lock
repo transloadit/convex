@@ -2075,6 +2075,36 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@transloadit/node@npm:6.12.0":
+  version: 6.12.0
+  resolution: "@transloadit/node@npm:6.12.0"
+  dependencies:
+    "@transloadit/sev-logger": "npm:^0.1.9"
+    "@transloadit/utils": "npm:4.12.0"
+    cacheable-lookup: "npm:^7.0.0"
+    clipanion: "npm:^4.0.0-rc.4"
+    debug: "npm:^4.4.3"
+    dotenv: "npm:^17.4.2"
+    execa: "npm:9.6.1"
+    form-data: "npm:^4.0.5"
+    got: "npm:14.6.6"
+    into-stream: "npm:^9.1.0"
+    is-stream: "npm:^4.0.1"
+    json-to-ast: "npm:^2.1.0"
+    lodash-es: "npm:^4.18.1"
+    node-watch: "npm:^0.7.4"
+    p-map: "npm:^7.0.4"
+    p-queue: "npm:^9.3.0"
+    recursive-readdir: "npm:^2.2.3"
+    tus-js-client: "npm:^4.3.1"
+    typanion: "npm:^3.14.0"
+    zod: "npm:3.25.76"
+  bin:
+    transloadit: dist/cli.js
+  checksum: 10c0/a13f79055f16ad18a7294d6855c13409f22f60eebea2a3b3d11b83463d7fe55dfd2a84b16e205c72a70dd63d9b207db7637628d2d19ec4b0fa42cecfb553c50c
+  languageName: node
+  linkType: hard
+
 "@transloadit/prettier-bytes@npm:^2.0.0":
   version: 2.0.0
   resolution: "@transloadit/prettier-bytes@npm:2.0.0"
@@ -2098,10 +2128,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@transloadit/utils@npm:4.11.0, @transloadit/utils@npm:^4.10.1, @transloadit/utils@npm:^4.11.0":
+"@transloadit/utils@npm:4.11.0":
   version: 4.11.0
   resolution: "@transloadit/utils@npm:4.11.0"
   checksum: 10c0/7e8915d730bb9f07ddc901af7152d30766b2d9b27ff7abe37abcca8908d394ca2c97380abaad8bb5b407936174af77a835b417c7824dce46c2b1353decef920d
+  languageName: node
+  linkType: hard
+
+"@transloadit/utils@npm:4.12.0, @transloadit/utils@npm:^4.10.1, @transloadit/utils@npm:^4.11.0":
+  version: 4.12.0
+  resolution: "@transloadit/utils@npm:4.12.0"
+  checksum: 10c0/9cd0f027069c68cbea01d6c7bec52431f437b5eb5f306a10151495fe3ce9407bcce1a1d5b9aaf70d28f70a3f0c76bbf2f2641797a16444977aaf73bc771ac529
   languageName: node
   linkType: hard
 
@@ -2135,12 +2172,51 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@transloadit/viewer@npm:0.5.1":
+  version: 0.5.1
+  resolution: "@transloadit/viewer@npm:0.5.1"
+  dependencies:
+    "@noble/ciphers": "npm:^1.3.0"
+    "@transloadit/utils": "npm:4.12.0"
+    hast-util-to-jsx-runtime: "npm:^2.3.0"
+    hls.js: "npm:^1.6.16"
+    remark-gfm: "npm:^4.0.1"
+    remark-parse: "npm:^11.0.0"
+    remark-rehype: "npm:^11.1.0"
+    rtf.js: "npm:^3.0.9"
+    server-only: "npm:^0.0.1"
+    thumbhash: "npm:0.1.1"
+    unified: "npm:^11.0.5"
+  peerDependencies:
+    next: ">=16.3.3 <17.0.0"
+    react: ">=19.0.0 <20.0.0"
+    react-dom: ">=19.0.0 <20.0.0"
+  peerDependenciesMeta:
+    next:
+      optional: true
+    react:
+      optional: true
+    react-dom:
+      optional: true
+  checksum: 10c0/0935504e3607f93099a0c86577e133f333130e7d70f4bb78e7d1618e8fa0235315b70789cffed6473a3a70295cd0827a2dbbac0a39b57af41cdd8271ff09c311
+  languageName: node
+  linkType: hard
+
 "@transloadit/zod@npm:7.7.0":
   version: 7.7.0
   resolution: "@transloadit/zod@npm:7.7.0"
   dependencies:
     zod: "npm:^4.4.3"
   checksum: 10c0/9da8a86fd1d67e15a2525744468716852a9f2a2f55bb70a576fd0635158459985f5d83cd9e7d505a443b87b5af96b44ecce24241acee3eb891920b4685fc851e
+  languageName: node
+  linkType: hard
+
+"@transloadit/zod@npm:7.8.0":
+  version: 7.8.0
+  resolution: "@transloadit/zod@npm:7.8.0"
+  dependencies:
+    zod: "npm:^4.4.3"
+  checksum: 10c0/2464ccbbd8dd588babd51d4f83706be3d47fced3aadc94b7790a605058d4cf14a9ec6769fcc2ae09ebe6af4151434a0bb6841de80d3d25c2269b873a06909ce7
   languageName: node
   linkType: hard
 
@@ -6284,9 +6360,9 @@ __metadata:
     "@auth/core": "npm:^0.41.3"
     "@convex-dev/auth": "npm:^0.0.95"
     "@transloadit/convex": "npm:0.7.0"
-    "@transloadit/node": "npm:6.11.0"
-    "@transloadit/viewer": "npm:0.5.0"
-    "@transloadit/zod": "npm:7.7.0"
+    "@transloadit/node": "npm:6.12.0"
+    "@transloadit/viewer": "npm:0.5.1"
+    "@transloadit/zod": "npm:7.8.0"
     "@uppy/core": "npm:^6.0.1"
     "@uppy/dashboard": "npm:^6.0.0"
     "@uppy/locales": "npm:^5.2.0"

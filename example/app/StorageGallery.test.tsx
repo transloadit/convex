@@ -192,8 +192,8 @@ test('resolves a shared item outside the first page without fetching every page,
   render(album)
   expect(screen.getByRole('dialog', { name: 'photo-99.jpg' })).not.toBeNull()
   expect(shown()).toBe(1)
-  expect(screen.getByRole('button', { name: 'Previous' }).hasAttribute('disabled')).toBe(true)
-  expect(screen.getByRole('button', { name: 'Next' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.getByRole('button', { name: 'Previous item' }).hasAttribute('disabled')).toBe(true)
+  expect(screen.getByRole('button', { name: 'Next item' }).hasAttribute('disabled')).toBe(true)
   expect(screen.queryByText('2 / 2')).toBeNull()
   expect(get).toHaveBeenCalledWith({
     assetId: linked.asset.asset_id,

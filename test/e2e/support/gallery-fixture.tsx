@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { Gallery } from '../../../example/app/Gallery'
 import { AlbumIntlProvider } from '../../../example/i18n/AlbumIntlProvider'
+import { defaultLocale, isLocale } from '../../../example/i18n/locales'
 import type { StorageGalleryAsset } from '../../../example/lib/gallery'
 
 const photo = (index: number): StorageGalleryAsset => ({
@@ -42,10 +43,11 @@ if (new URLSearchParams(window.location.search).has('longName')) {
   linkedAsset.asset.path =
     'a-very-long-wedding-photo-name-that-must-not-push-controls-offscreen.jpg'
 }
+const locale = new URLSearchParams(location.search).get('locale')
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing gallery fixture root')
 createRoot(root).render(
-  <AlbumIntlProvider initialLocale="en">
+  <AlbumIntlProvider initialLocale={isLocale(locale) ? locale : defaultLocale}>
     <main className="album-section">
       <h1>Wedding memories</h1>
       <Gallery storageAssets={assets} linkedAsset={linkedAsset} />

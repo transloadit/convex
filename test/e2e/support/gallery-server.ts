@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 
 /** Real UI, test-only media. Cloud QA separately exercises admission and private delivery. */
@@ -17,13 +19,14 @@ export async function startGalleryFixture() {
   })
   const script = bundle.outputFiles[0]
   if (!script) throw new Error('Gallery fixture did not build')
+  const demo = createRequire(new URL('../../../example/package.json', import.meta.url))
   const css = Buffer.concat(
     await Promise.all([
+      readFile(demo.resolve('@transloadit/viewer/viewer.css')),
       readFile('example/app/globals.css'),
-      readFile(new URL(import.meta.resolve('@transloadit/viewer/viewer.css'))),
     ]),
   )
-  const pdfAssets = new URL('.', import.meta.resolve('@transloadit/viewer/pdf.worker.mjs'))
+  const pdfAssets = new URL('.', pathToFileURL(demo.resolve('@transloadit/viewer/pdf.worker.mjs')))
   const pdf = await readFile('test/e2e/fixtures/wedding-program.pdf')
   const photo = await readFile('test/e2e/fixtures/wedding-photo-01.png')
   const video = await readFile('test/e2e/fixtures/wedding-video-01.mp4')

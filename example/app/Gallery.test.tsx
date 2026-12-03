@@ -77,7 +77,7 @@ test('copies only the exact-version album link, and updates it on navigation', a
   expect(writeText).toHaveBeenLastCalledWith(
     `${window.location.origin}/?media=${first.asset.asset_id}.${first.asset.version_id}`,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next item' }))
   expect(screen.queryByText('Link copied')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Share' }))
   await waitFor(() =>
@@ -136,8 +136,8 @@ test('does not show a late clipboard result for a different visit to the photo',
   )
   fireEvent.click(screen.getByRole('button', { name: 'View photo-1.jpg' }))
   fireEvent.click(screen.getByRole('button', { name: 'Share' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next item' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Previous item' }))
   await act(async () => resolve())
   expect(screen.queryByText('Link copied')).toBeNull()
   expect(screen.getByRole('button', { name: 'Share' }).hasAttribute('disabled')).toBe(false)
@@ -425,7 +425,7 @@ test('navigation updates the shared URL and caption before the next photo loads'
   expect(new URLSearchParams(location.search).get('media')).toBe(
     `${first.asset.asset_id}.${first.asset.version_id}`,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next item' }))
   const dialog = screen.getByRole('dialog', { name: 'photo-2.jpg' })
   expect(new URLSearchParams(location.search).get('media')).toBe(
     `${second.asset.asset_id}.${second.asset.version_id}`,
@@ -448,7 +448,7 @@ test('preloads the previous neighbor after navigating backwards and loading the 
     </AlbumIntlProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'View photo-3.jpg' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Previous item' }))
   const dialog = screen.getByRole('dialog', { name: 'photo-2.jpg' })
   // Speculative images are deliberately hidden, so their network attributes are the contract.
   expect(dialog.querySelector('img[fetchpriority="low"]')).toBeNull()
@@ -483,12 +483,12 @@ test('warms only the next photo after the current video has a frame, not just me
     )
   })
   expect(dialog.querySelectorAll('img[fetchpriority="low"]')).toHaveLength(1)
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next item' }))
   expect(screen.getByRole('dialog', { name: 'photo-2.jpg' })).toBeTruthy()
   expect(new URLSearchParams(location.search).get('media')).toBe(
     `${next.asset.asset_id}.${next.asset.version_id}`,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Previous item' }))
   expect(screen.getByRole('dialog').querySelector('img[fetchpriority="low"]')).toBeNull()
 })
 
@@ -522,8 +522,8 @@ test('returning to a photo waits for its current render instead of reusing old r
   fireEvent.click(screen.getByRole('button', { name: 'View photo-2.jpg' }))
   const second = screen.getByRole('dialog', { name: 'photo-2.jpg' })
   fireEvent.load(within(second).getByRole('img', { name: 'photo-2.jpg' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next item' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Previous item' }))
   expect(within(screen.getByRole('dialog')).getByRole('status').textContent).toBe('Loading photo…')
   expect(screen.getByRole('dialog').querySelector('img[fetchpriority="low"]')).toBeNull()
   fireEvent.load(within(screen.getByRole('dialog')).getByRole('img', { name: 'photo-2.jpg' }))
@@ -540,7 +540,7 @@ test('opening a thumbnail starts prefetching forwards after a previous backward 
     </AlbumIntlProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'View photo-3.jpg' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Previous item' }))
   fireEvent.click(screen.getByRole('button', { name: 'Close viewer' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   fireEvent.click(screen.getByRole('button', { name: 'View photo-1.jpg' }))
