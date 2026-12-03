@@ -66,7 +66,10 @@ export type CleanupConvex = {
     error: string
   }) => Promise<unknown>
   /** Records unregistered objects as hidden ledger entries before anything deletes them. */
-  adoptForDeletion: (assets: StorageObject[]) => Promise<{ adopted: number; alreadyKnown: number }>
+  adoptForDeletion: (
+    assets: StorageObject[],
+    expectedPrefix?: string,
+  ) => Promise<{ adopted: number; alreadyKnown: number }>
   purgeAlbum: () => Promise<{ deletedResults: number; deletedAssemblies: number }>
 }
 
@@ -105,6 +108,7 @@ const drainStorageLedger = async (
   storage: CleanupStorage,
   prefix: string,
   batchSize: number,
+  onlyWithinPrefix = false,
 ) => {
   const report = { deleted: 0, alreadyDeleted: 0, failed: 0, outsidePrefix: 0 }
   const attempted = new Set<string>()
@@ -113,6 +117,12 @@ const drainStorageLedger = async (
     // Paginate: entries that keep failing stay pending without blocking the assets behind them.
     const pending = await convex.pendingStorageDeletions({ cursor, numItems: batchSize })
     for (const entry of pending.page) {
+      if (
+        onlyWithinPrefix &&
+        (entry.workspace !== storage.workspace ||
+          !entry.paths.some((path) => path.startsWith(prefix)))
+      )
+        continue
       const key = `${entry.workspace}:${entry.assetId}`
       if (attempted.has(key)) continue
       attempted.add(key)
@@ -270,4 +280,61 @@ export const runDemoCleanup = async (
     convex: purged,
     retryNeeded,
   }
+}
+
+export type VerificationCleanup = {
+  prefix: (uploadId: string) => Promise<string | null>
+  settle: (assemblyId: string, uploadId: string) => Promise<StorageObject[]>
+  finish: (uploadId: string, assemblyIds: string[]) => Promise<unknown>
+}
+
+export async function cleanVerificationUploads(
+  convex: CleanupConvex,
+  storage: CleanupStorage,
+  verification: VerificationCleanup,
+  uploads: Map<string, Set<string>>,
+  expectedPrefix: string,
+) {
+  if (!expectedPrefix || (await convex.summary()).storagePrefix !== expectedPrefix) {
+    throw new Error('Storage prefix does not match the expected deployment namespace')
+  }
+  const failures: string[] = []
+  for (const [uploadId, ids] of uploads) {
+    try {
+      const prefix = await verification.prefix(uploadId)
+      // A completed teardown already removed this reservation.
+      if (prefix === null) continue
+      if (prefix !== `${expectedPrefix}${uploadId}/`) throw new Error('Unexpected upload prefix')
+      const receipts: StorageObject[] = []
+      for (const id of ids) receipts.push(...(await verification.settle(id, uploadId)))
+      // Failed Assemblies can have written bytes without registering a Convex receipt.
+      receipts.push(...(await storage.list(prefix)))
+      if (
+        receipts.some(
+          (asset) => asset.workspace !== storage.workspace || !asset.path.startsWith(prefix),
+        )
+      ) {
+        throw new Error('Receipt is outside the verification upload')
+      }
+      for (const assetId of new Set(receipts.map((asset) => asset.asset_id))) {
+        const current = await storage.currentPath(assetId)
+        if (current !== null && !current.startsWith(prefix))
+          throw new Error('Verification asset has moved')
+      }
+      await convex.adoptForDeletion(receipts, prefix)
+      const ledger = await drainStorageLedger(convex, storage, prefix, 100, true)
+      if (ledger.failed || ledger.outsidePrefix) throw new Error('Storage deletions still pending')
+      if ((await storage.list(prefix)).length)
+        throw new Error('Storage still contains verification assets')
+      await verification.finish(uploadId, [...ids])
+    } catch (error) {
+      // SDK errors can carry request credentials. Log only the affected upload and error code.
+      const code = (error as { code?: string })?.code
+      console.error('Verification cleanup failed for upload', uploadId, code ?? '')
+      failures.push(uploadId)
+    }
+  }
+  if (failures.length)
+    throw new Error(`Incomplete verification cleanup for uploads ${failures.join(', ')}`)
+  return { uploads: uploads.size }
 }

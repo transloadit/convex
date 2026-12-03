@@ -67,7 +67,11 @@ export const requestDeletion = internalMutation({
 })
 
 export const adopt = internalMutation({
-  args: { album: v.string(), assets: v.array(vStoredAsset) },
+  args: {
+    album: v.string(),
+    assets: v.array(vStoredAsset),
+    expectedPrefix: v.optional(v.string()),
+  },
   handler: (ctx, args) =>
     ctx.runMutation(components.transloadit.lib.adoptStoredAssetsForDeletion, args),
 })
@@ -86,4 +90,37 @@ export const complete = internalMutation({
 export const fail = internalMutation({
   args: { workspace: v.string(), assetId: v.string(), error: v.string() },
   handler: (ctx, args) => ctx.runMutation(components.transloadit.lib.failStoredAssetDeletion, args),
+})
+
+// Resolve the destination from the same reservation the signer created before issuing the options.
+export const verificationPrefix = internalQuery({
+  args: { album: v.string(), uploadId: v.string() },
+  handler: async (ctx, { album, uploadId }) => {
+    const upload = await ctx.db
+      .query('uploads')
+      .withIndex('by_uploadId', (q) => q.eq('uploadId', uploadId))
+      .unique()
+    if (upload && upload.album !== album) throw new Error('Upload belongs to another album')
+    return upload?.storagePrefix ?? null
+  },
+})
+
+export const finishVerificationUpload = internalMutation({
+  args: { album: v.string(), uploadId: v.string(), assemblyIds: v.array(v.string()) },
+  handler: async (ctx, { album, uploadId, assemblyIds }) => {
+    const upload = await ctx.db
+      .query('uploads')
+      .withIndex('by_uploadId', (q) => q.eq('uploadId', uploadId))
+      .unique()
+    if (!upload) return
+    if (upload.album !== album) throw new Error('Upload belongs to another album')
+    for (const assemblyId of assemblyIds) {
+      await ctx.runMutation(components.transloadit.lib.retireAssembly, {
+        assemblyId,
+        album,
+        uploadId,
+      })
+    }
+    await ctx.db.delete(upload._id)
+  },
 })

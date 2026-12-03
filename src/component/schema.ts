@@ -1,7 +1,9 @@
 import { defineSchema, defineTable } from 'convex/server'
+import { v } from 'convex/values'
 import { vAssemblyFields, vAssemblyResultFields, vStoredAssetFields } from '../shared/schemas.ts'
 
 export default defineSchema({
+  retiredAssemblies: defineTable({ assemblyId: v.string() }).index('by_assemblyId', ['assemblyId']),
   assemblies: defineTable(vAssemblyFields)
     .index('by_assemblyId', ['assemblyId'])
     .index('by_status', ['status'])

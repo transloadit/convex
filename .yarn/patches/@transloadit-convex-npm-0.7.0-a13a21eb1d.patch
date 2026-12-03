@@ -1,0 +1,140 @@
+diff --git a/package.json b/package.json
+index 1d65306d970c5b291ff9bfed03950f2e75706568..a6b7976982219d741c76a8bb499e90f6f9400ff1 100644
+--- a/package.json
++++ b/package.json
+@@ -74,7 +74,7 @@
+     "./convex.config": {
+       "@convex-dev/component-source": "./src/component/convex.config.ts",
+       "types": "./dist/component/convex.config.d.ts",
+-      "default": "./dist/component/convex.config.js"
++      "default": "./src/component/convex.config.ts"
+     },
+     "./debug": {
+       "types": "./dist/debug/index.d.ts",
+diff --git a/src/component/_generated/component.ts b/src/component/_generated/component.ts
+index 084a8cdcacc6167536109f13875ef9bb8a05a1c2..c2b73195fa1f81a589ab33035efddc6427e93e70 100644
+--- a/src/component/_generated/component.ts
++++ b/src/component/_generated/component.ts
+@@ -43,6 +43,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
+             width?: number;
+             workspace: string;
+           }>;
++          expectedPrefix?: string;
+         },
+         { adopted: number; alreadyKnown: number },
+         Name
+@@ -608,6 +609,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
+         },
+         Name
+       >;
++      retireAssembly: FunctionReference<
++        "mutation",
++        "internal",
++        { album: string; assemblyId: string; uploadId: string },
++        null,
++        Name
++      >;
+       storeAssemblyMetadata: FunctionReference<
+         "mutation",
+         "internal",
+diff --git a/src/component/lib.ts b/src/component/lib.ts
+index b27d80594226ff554edd4b2b3430e3687a9c76bb..9cccf79a1ff25901ad4a1400a174bd6cfc8e56c7 100644
+--- a/src/component/lib.ts
++++ b/src/component/lib.ts
+@@ -406,6 +406,15 @@ export const persistAssemblyStatus = internalMutation({
+   },
+   returns: v.null(),
+   handler: async (ctx, args) => {
++    if (
++      await ctx.db
++        .query('retiredAssemblies')
++        .withIndex('by_assemblyId', (q) => q.eq('assemblyId', args.assembly.assemblyId))
++        .unique()
++    ) {
++      // A late webhook or refresh must not recreate purged verification results.
++      return null
++    }
+     await writeAssembly(ctx, args.assembly)
+     await writeResults(ctx, { assemblyId: args.assembly.assemblyId, results: args.results })
+     await writeStoredAssets(ctx, args.storedAssets)
+@@ -739,6 +748,34 @@ export const listAlbumResults = query({
+   },
+ })
+ 
++/** Remove one Assembly and its results. Late status updates must not recreate them. */
++export const retireAssembly = mutation({
++  args: { album: v.string(), assemblyId: v.string(), uploadId: v.string() },
++  returns: v.null(),
++  handler: async (ctx, { album, assemblyId, uploadId }) => {
++    const retired = await ctx.db
++      .query('retiredAssemblies')
++      .withIndex('by_assemblyId', (q) => q.eq('assemblyId', assemblyId))
++      .unique()
++    if (retired) return null
++    const assembly = await ctx.db
++      .query('assemblies')
++      .withIndex('by_assemblyId', (q) => q.eq('assemblyId', assemblyId))
++      .unique()
++    if (assembly && (assembly.fields?.album !== album || assembly.fields?.uploadId !== uploadId)) {
++      throw new Error('Assembly does not belong to this upload')
++    }
++    const results = await ctx.db
++      .query('results')
++      .withIndex('by_assemblyId', (q) => q.eq('assemblyId', assemblyId))
++      .collect()
++    for (const result of results) await ctx.db.delete(result._id)
++    if (assembly) await ctx.db.delete(assembly._id)
++    await ctx.db.insert('retiredAssemblies', { assemblyId })
++    return null
++  },
++})
++
+ export const purgeAlbum = mutation({
+   args: vPurgeAlbumArgs,
+   returns: vPurgeAlbumResponse,
+@@ -1184,8 +1221,19 @@ export const adoptStoredAssetsForDeletion = mutation({
+     const now = Date.now()
+     let adopted = 0
+     let alreadyKnown = 0
++    const { expectedPrefix } = args
+     for (const asset of args.assets) {
+       const versions = await findStoredAssetRows(ctx, asset.workspace, asset.asset_id)
++      if (
++        expectedPrefix !== undefined &&
++        (!expectedPrefix ||
++          !asset.path.startsWith(expectedPrefix) ||
++          versions.some(
++            (row) => row.album !== args.album || !row.asset.path.startsWith(expectedPrefix),
++          ))
++      ) {
++        throw new Error('An asset version is outside the selected upload')
++      }
+       if (versions.length > 0) {
+         alreadyKnown += 1
+         for (const version of versions) {
+diff --git a/src/component/schema.ts b/src/component/schema.ts
+index 9b3fc08490964ee52842e7d7561b7c338d8b487e..8d2b1a3c620d6f6ef2ce0cbd0d91a361c3b1a7e3 100644
+--- a/src/component/schema.ts
++++ b/src/component/schema.ts
+@@ -1,7 +1,9 @@
+ import { defineSchema, defineTable } from 'convex/server'
++import { v } from 'convex/values'
+ import { vAssemblyFields, vAssemblyResultFields, vStoredAssetFields } from '../shared/schemas.ts'
+ 
+ export default defineSchema({
++  retiredAssemblies: defineTable({ assemblyId: v.string() }).index('by_assemblyId', ['assemblyId']),
+   assemblies: defineTable(vAssemblyFields)
+     .index('by_assemblyId', ['assemblyId'])
+     .index('by_status', ['status'])
+diff --git a/src/shared/schemas.ts b/src/shared/schemas.ts
+index ade93464efd882e94f281aa644f25a3080dbe1fe..24b625ff3e3e4b9b4dc9aa3fc8bf23be6e2e5d9d 100644
+--- a/src/shared/schemas.ts
++++ b/src/shared/schemas.ts
+@@ -205,6 +205,7 @@ export const vRequestStoredAssetDeletionArgs = {
+ }
+ 
+ export const vAdoptStoredAssetsArgs = {
++  expectedPrefix: v.optional(v.string()),
+   album: v.optional(v.string()),
+   assets: v.array(vStoredAsset),
+ }

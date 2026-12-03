@@ -726,3 +726,57 @@ describe('cleanup summary', () => {
     ).toMatchObject({ count: 0, isDone: true })
   })
 })
+
+test('verification retires only the recorded Assembly and a webhook replay cannot restore it', async () => {
+  const t = setup()
+  const guest = await admit(t, 'Alex')
+  const own = await upload(guest, t, 'own')
+  const earlier = await upload(guest, t, 'earlier')
+  const other = await upload(await admit(t, 'Other guest'), t, 'other')
+  const album = 'wedding-gallery'
+  const uploadId = own.params.fields.uploadId
+  const reservation = { album, uploadId }
+  expect(await t.query(api.storageCleanup.verificationPrefix, reservation)).toBe(own.prefix)
+  await expect(
+    t.mutation(api.storageCleanup.finishVerificationUpload, {
+      ...reservation,
+      assemblyIds: ['assembly-other'],
+    }),
+  ).rejects.toThrow('does not belong')
+  const { id, ...asset } = own.asset
+  await t.mutation(api.storageCleanup.adopt, { album, assets: [asset], expectedPrefix: own.prefix })
+  await t.mutation(api.storageCleanup.complete, { workspace, assetId: asset.asset_id })
+  const finish = () =>
+    t.mutation(api.storageCleanup.finishVerificationUpload, {
+      ...reservation,
+      assemblyIds: ['assembly-own'],
+    })
+  await finish()
+  await finish()
+  await t.action(components.transloadit.lib.handleWebhook, {
+    verifySignature: false,
+    storage: { workspace },
+    payload: {
+      assembly_id: 'assembly-own',
+      ok: 'ASSEMBLY_COMPLETED',
+      fields: own.params.fields,
+      results: { ':original': [{ id, ...asset }] },
+    },
+  })
+  expect(await t.query(api.storageCleanup.verificationPrefix, reservation)).toBeNull()
+  expect(
+    await t.query(components.transloadit.lib.getAssemblyStatus, { assemblyId: 'assembly-own' }),
+  ).toBeNull()
+  expect(
+    await t.query(components.transloadit.lib.listResults, { assemblyId: 'assembly-own' }),
+  ).toEqual([])
+  for (const [seed, item] of [
+    ['earlier', earlier],
+    ['other', other],
+  ] as const) {
+    expect(
+      await t.query(components.transloadit.lib.listResults, { assemblyId: 'assembly-' + seed }),
+    ).toHaveLength(1)
+    expect(await guest.query(api.media.forDelivery, request(item.asset))).not.toBeNull()
+  }
+})

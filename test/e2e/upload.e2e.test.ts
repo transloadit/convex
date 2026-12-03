@@ -5,6 +5,7 @@ import { expect as browserExpect, chromium } from '@playwright/test'
 import { ConvexHttpClient } from 'convex/browser'
 import { makeFunctionReference } from 'convex/server'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { journalAssemblyCreation } from '../../scripts/verification-uploads.ts'
 import { attachBrowserDiagnostics } from './support/diagnostics.js'
 import { runtime } from './support/runtime.js'
 import { sleep } from './support/sleep.js'
@@ -86,6 +87,13 @@ describeE2e('e2e upload flow', () => {
           }
           await route.continue({ headers })
         })
+      }
+
+      const journal = process.env.E2E_UPLOAD_JOURNAL
+      if (journal) {
+        await page.route('https://api2.transloadit.com/assemblies', (route) =>
+          journalAssemblyCreation(route, journal),
+        )
       }
 
       const navigation = await page.goto(serverUrl, {

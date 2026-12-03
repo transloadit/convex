@@ -43,6 +43,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             width?: number;
             workspace: string;
           }>;
+          expectedPrefix?: string;
         },
         { adopted: number; alreadyKnown: number },
         Name
@@ -606,6 +607,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           hasMore: boolean;
           requested: Array<{ assetId: string; workspace: string }>;
         },
+        Name
+      >;
+      retireAssembly: FunctionReference<
+        "mutation",
+        "internal",
+        { album: string; assemblyId: string; uploadId: string },
+        null,
         Name
       >;
       storeAssemblyMetadata: FunctionReference<

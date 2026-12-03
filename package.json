@@ -125,7 +125,8 @@
     "zod": "^4.6.5"
   },
   "resolutions": {
-    "preact": "10.29.8"
+    "preact": "10.29.8",
+    "@transloadit/convex@npm:0.7.0": "patch:@transloadit/convex@npm%3A0.7.0#~/.yarn/patches/@transloadit-convex-npm-0.7.0-a13a21eb1d.patch"
   },
   "types": "./dist/client/index.d.ts",
   "module": "./dist/client/index.js",
