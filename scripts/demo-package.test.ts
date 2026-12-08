@@ -9,12 +9,12 @@ import { convexTest } from 'convex-test'
 import { build } from 'esbuild'
 import { expect, test } from 'vitest'
 
-test('the wedding app resolves the installed package at its pinned version', () => {
+test('the wedding app resolves its exact published dependency instead of the repository', () => {
   const manifest = JSON.parse(readFileSync('example/package.json', 'utf8'))
   expect(
     execFileSync(process.execPath, ['scripts/check-demo-package.ts'], { encoding: 'utf8' }),
   ).toContain(
-    `Wedding demo resolves installed @transloadit/convex@${manifest.dependencies['@transloadit/convex']}`,
+    `Wedding demo uses published @transloadit/convex@${manifest.dependencies['@transloadit/convex']}`,
   )
 })
 
@@ -48,8 +48,7 @@ test('the hosted backend bundles the installed component without a repository-so
 })
 
 test('the installed demo component retires an Assembly and rejects a late status update', async () => {
-  // The version-scoped Yarn backport can be dropped when the demo installs the release
-  // containing retireAssembly. Exercise the same entry point Convex deploy resolves.
+  // Exercise the same published entry point Convex deploy resolves.
   const resolver = createRequire(new URL('../example/package.json', import.meta.url))
   const config = pathToFileURL(resolver.resolve('@transloadit/convex/convex.config'))
   await import(config.href)

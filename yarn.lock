@@ -1981,9 +1981,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@transloadit/convex@npm:0.7.0":
-  version: 0.7.0
-  resolution: "@transloadit/convex@npm:0.7.0"
+"@transloadit/convex@npm:0.7.1":
+  version: 0.7.1
+  resolution: "@transloadit/convex@npm:0.7.1"
   dependencies:
     "@transloadit/utils": "npm:4.11.0"
     "@transloadit/zod": "npm:7.7.0"
@@ -1993,23 +1993,7 @@ __metadata:
   dependenciesMeta:
     esbuild:
       built: true
-  checksum: 10c0/c53dbf8dc6f514cbfae882475e8781644dacd6cea9c7ca9123472d00a4350dae68dcd9d2d2438c6b0f8a5fb68885731b98d9aef273aad0acd3dcda1e11d876ae
-  languageName: node
-  linkType: hard
-
-"@transloadit/convex@patch:@transloadit/convex@npm%3A0.7.0#~/.yarn/patches/@transloadit-convex-npm-0.7.0-a13a21eb1d.patch":
-  version: 0.7.0
-  resolution: "@transloadit/convex@patch:@transloadit/convex@npm%3A0.7.0#~/.yarn/patches/@transloadit-convex-npm-0.7.0-a13a21eb1d.patch::version=0.7.0&hash=2ddd04"
-  dependencies:
-    "@transloadit/utils": "npm:4.11.0"
-    "@transloadit/zod": "npm:7.7.0"
-    convex-helpers: "npm:^0.1.124"
-  peerDependencies:
-    convex: ^1.43.0
-  dependenciesMeta:
-    esbuild:
-      built: true
-  checksum: 10c0/1efdb5a16764f18e296403f200d7766eca400593be1b2bcfad961fd427cc2e071b80378d955b11749fc3dd2688a1b835e4c0f59c14c18723448f2b8ff90f5a35
+  checksum: 10c0/cc0836c52911a147ffaf92fb4220fc3451e576c4d673b58d507a7c225ce0a345b254459667fd297e0ea90a9551d52c585c59688464251ceb1f942b853e5f4f5d
   languageName: node
   linkType: hard
 
@@ -6375,7 +6359,7 @@ __metadata:
   dependencies:
     "@auth/core": "npm:^0.41.3"
     "@convex-dev/auth": "npm:^0.0.95"
-    "@transloadit/convex": "npm:0.7.0"
+    "@transloadit/convex": "npm:0.7.1"
     "@transloadit/node": "npm:6.12.0"
     "@transloadit/viewer": "npm:0.5.2"
     "@transloadit/zod": "npm:7.8.0"
