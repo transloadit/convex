@@ -1,5 +1,11 @@
 # @transloadit/convex
 
+## 0.7.1
+
+### Patch Changes
+
+- 35d8fe9: Allow an application to retire an individual Assembly and its results after deleting its stored media.
+
 ## 0.7.0
 
 ### Minor Changes
