@@ -205,6 +205,7 @@ export const vRequestStoredAssetDeletionArgs = {
 }
 
 export const vAdoptStoredAssetsArgs = {
+  expectedPrefix: v.optional(v.string()),
   album: v.optional(v.string()),
   assets: v.array(vStoredAsset),
 }
