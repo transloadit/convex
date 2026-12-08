@@ -118,13 +118,13 @@ const storage: CleanupStorage | undefined =
   workspace && transloadit
     ? {
         workspace,
-        list: async (storagePrefix) => {
+        list: async (storagePrefix, limit) => {
           const assets: StorageObject[] = []
           let cursor: string | undefined
           do {
             const page = await transloadit.listStoredAssets({
               prefix: storagePrefix,
-              limit: 500,
+              limit: limit === undefined ? 500 : Math.min(500, limit - assets.length),
               ...(cursor ? { cursor } : {}),
             })
             if (page.workspace !== workspace) {
@@ -141,7 +141,7 @@ const storage: CleanupStorage | undefined =
               )
             }
             cursor = page.next_cursor ?? undefined
-          } while (cursor)
+          } while (cursor && (limit === undefined || assets.length < limit))
           return assets
         },
         currentPath: async (assetId) => {

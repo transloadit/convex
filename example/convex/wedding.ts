@@ -5,11 +5,11 @@ import { parseDisplayParams } from '../lib/assembly-params'
 import { isValidGuestName } from '../lib/guest-name'
 import { getStorageWorkspace, getUploadStoragePrefix } from '../lib/storage'
 import { buildWeddingSteps } from '../lib/transloadit-steps'
+import { MAX_FILES_PER_UPLOAD, MAX_UPLOADS_PER_HOUR } from '../lib/upload-limits'
 import { components, internal } from './_generated/api'
 import { action, internalMutation, type MutationCtx, query } from './_generated/server'
 import { requireGuest } from './guests'
 
-const MAX_UPLOADS_PER_HOUR = 6
 const WINDOW_MS = 60 * 60 * 1000
 
 const requireEnv = (name: string) => {
@@ -84,7 +84,11 @@ export const createWeddingAssemblyOptions = action({
 
     if (!isValidGuestName(args.guestName)) throw new ConvexError('NAME_REQUIRED')
 
-    if (!Number.isInteger(args.fileCount) || args.fileCount < 1 || args.fileCount > 12)
+    if (
+      !Number.isInteger(args.fileCount) ||
+      args.fileCount < 1 ||
+      args.fileCount > MAX_FILES_PER_UPLOAD
+    )
       throw new ConvexError('INVALID_FILE_COUNT')
     const fileCount = args.fileCount
     const guestName = args.guestName.trim()

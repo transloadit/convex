@@ -834,3 +834,33 @@ test('a late create response cannot upsert a retired Assembly', async () => {
   })
   expect(await t.query(components.transloadit.lib.getAssemblyStatus, { assemblyId })).toBeNull()
 })
+
+test('verification refuses an oversized guest history instead of returning a partial selection', async () => {
+  const t = setup()
+  const album = 'wedding-gallery'
+  const userId = 'verification-guest'
+  const add = (count: number, guest: string) =>
+    t.run(async (ctx) => {
+      for (let i = 0; i < count; i++) {
+        await ctx.db.insert('uploads', {
+          uploadId: crypto.randomUUID(),
+          userId: guest,
+          album,
+          guestName: 'Test guest',
+          fileCount: 1,
+          createdAt: Date.now(),
+        })
+      }
+    })
+  const reservations = () =>
+    t.query(api.storageCleanup.verificationUploads, {
+      album,
+      userId,
+      recordedUploadIds: [],
+    })
+  await add(7, 'different-guest')
+  await add(6, userId)
+  expect(await reservations()).toHaveLength(6)
+  await add(1, userId)
+  await expect(reservations()).rejects.toThrow('reservation limit exceeded')
+})

@@ -2,6 +2,7 @@ import { vStoredAsset } from '@transloadit/convex'
 import { paginationOptsValidator } from 'convex/server'
 import { v } from 'convex/values'
 import { getAlbumStoragePrefix } from '../lib/storage'
+import { MAX_UPLOADS_PER_HOUR } from '../lib/upload-limits'
 import { components } from './_generated/api'
 import { internalMutation, internalQuery } from './_generated/server'
 
@@ -97,6 +98,8 @@ export const fail = internalMutation({
 export const verificationUploads = internalQuery({
   args: { album: v.string(), userId: v.string(), recordedUploadIds: v.array(v.string()) },
   handler: async (ctx, { album, userId, recordedUploadIds }) => {
+    if (recordedUploadIds.length > MAX_UPLOADS_PER_HOUR)
+      throw new Error('Verification reservation limit exceeded')
     for (const uploadId of recordedUploadIds) {
       const row = await ctx.db
         .query('uploads')
@@ -109,7 +112,10 @@ export const verificationUploads = internalQuery({
     const uploads = await ctx.db
       .query('uploads')
       .withIndex('by_user', (q) => q.eq('userId', userId))
-      .collect()
+      .take(MAX_UPLOADS_PER_HOUR + 1)
+    // This run admitted a fresh guest. One extra row distinguishes overflow from a full run.
+    if (uploads.length > MAX_UPLOADS_PER_HOUR)
+      throw new Error('Verification reservation limit exceeded')
     return uploads
       .filter((upload) => upload.album === album)
       .map(({ uploadId, storagePrefix }) => ({ uploadId, storagePrefix }))

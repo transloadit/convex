@@ -585,3 +585,97 @@ test('teardown closes the browser journal before taking its snapshot', () => {
     },
   )
 })
+
+describe('verification cleanup limits', () => {
+  const guest = 'testGuest'
+  const reservation = (uploadId: string) => ({ uploadId, storagePrefix: prefix + uploadId + '/' })
+  const journal = (uploads: string[]) => ({
+    userId: guest,
+    uploads: new Map(uploads.map((id) => [id, new Set(['assembly-' + id])])),
+    pending: new Set<string>(),
+  })
+
+  test('an oversized reservation selection refuses the whole run before settlement or deletion', async () => {
+    const { convex, calls } = fakeConvex([])
+    const { storage, deleted } = fakeStorage([])
+    const reservations = Array.from({ length: 7 }, (_, i) => reservation(String(i)))
+    const verification = {
+      reservations: async () => reservations,
+      finish: vi.fn(),
+      settle: vi.fn(),
+    }
+    await expect(
+      cleanVerificationUploads(convex, storage, verification, journal(['0']), prefix),
+    ).rejects.toThrow('reservation limit exceeded')
+    expect(calls).toEqual([])
+    expect(deleted).toEqual([])
+    expect(verification.settle).not.toHaveBeenCalled()
+    expect(verification.finish).not.toHaveBeenCalled()
+  })
+
+  test.each(['Storage', 'ledger'])(
+    'overflow in the second upload from %s leaves the first untouched',
+    async (source) => {
+      const moved = new Map([['first', prefix + 'one/first']])
+      const rows = []
+      for (let i = 0; i < 37; i++) {
+        const id = 'asset-' + i
+        const path = prefix + 'two/' + id
+        if (source === 'Storage') moved.set(id, path)
+        else rows.push({ ...row(id, 1, path), hidden: true })
+      }
+      const { convex, calls } = fakeConvex(rows)
+      const { storage, deleted } = fakeStorage([...moved.keys()], { moved })
+      const verification = {
+        reservations: async () => ['one', 'two'].map(reservation),
+        settle: async () => [],
+        finish: vi.fn(),
+      }
+      await expect(
+        cleanVerificationUploads(convex, storage, verification, journal(['one', 'two']), prefix),
+      ).rejects.toThrow('asset limit exceeded')
+      expect(calls).toEqual([])
+      expect(deleted).toEqual([])
+      expect(verification.finish).not.toHaveBeenCalled()
+    },
+  )
+
+  test('a full upload adopts its originals and renditions in bounded batches under its prefix', async () => {
+    const upload = reservation('one')
+    const moved = new Map(
+      Array.from({ length: 36 }, (_, i) => [String(i), upload.storagePrefix + i]),
+    )
+    const { storage, deleted } = fakeStorage([...moved.keys()], { moved })
+    const { convex } = fakeConvex([])
+    const adopt = vi.spyOn(convex, 'adoptForDeletion')
+    // Settlement and Storage listing commonly report the same receipt versions.
+    const verification = {
+      reservations: async () => [upload],
+      settle: () => storage.list(upload.storagePrefix),
+      finish: vi.fn(),
+    }
+    await cleanVerificationUploads(convex, storage, verification, journal(['one']), prefix)
+    expect(adopt.mock.calls.map(([batch, scope]) => [batch.length, scope])).toEqual(
+      Array(3).fill([12, upload.storagePrefix]),
+    )
+    expect(new Set(deleted)).toEqual(new Set(moved.keys()))
+    expect(verification.finish).toHaveBeenCalledOnce()
+  })
+
+  test('a teardown failure reports its HTTP status and omits the signed URL', async () => {
+    const { storage } = fakeStorage([])
+    const { convex } = fakeConvex([])
+    const verification = {
+      reservations: async () => [reservation('one')],
+      settle: async () => [],
+      finish: async () => {
+        throw new Error('HTTP 503 at https://example.invalid/?signature=private-value')
+      },
+    }
+    await expect(
+      cleanVerificationUploads(convex, storage, verification, journal(['one']), prefix),
+    ).rejects.toThrow(
+      /^Incomplete verification cleanup: one while retiring Convex results: HTTP 503$/,
+    )
+  })
+})
