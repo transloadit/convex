@@ -839,13 +839,13 @@ test('verification refuses an oversized guest history instead of returning a par
   const t = setup()
   const album = 'wedding-gallery'
   const userId = 'verification-guest'
-  const add = (count: number, guest: string) =>
+  const add = (count: number, guest: string, selectedAlbum = album) =>
     t.run(async (ctx) => {
       for (let i = 0; i < count; i++) {
         await ctx.db.insert('uploads', {
           uploadId: crypto.randomUUID(),
           userId: guest,
-          album,
+          album: selectedAlbum,
           guestName: 'Test guest',
           fileCount: 1,
           createdAt: Date.now(),
@@ -859,6 +859,7 @@ test('verification refuses an oversized guest history instead of returning a par
       recordedUploadIds: [],
     })
   await add(7, 'different-guest')
+  await add(7, userId, 'different-album')
   await add(6, userId)
   expect(await reservations()).toHaveLength(6)
   await add(1, userId)
