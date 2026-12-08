@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto'
 import { convexTest } from 'convex-test'
 import { describe, expect, test, vi } from 'vitest'
 import { selectStoredAssets } from '../shared/storedAssets.ts'
-import { api } from './_generated/api.ts'
+import { api, internal } from './_generated/api.ts'
 import schema from './schema.ts'
 import { modules } from './setup.test.ts'
 
@@ -290,6 +290,59 @@ describe('expiry keeps assets with a fresh version', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('retiring an upload', () => {
+  test('retirement checks ownership and survives replay and a late create response', async () => {
+    const t = convexTest(schema, modules)
+    const assemblyId = 'assembly-1'
+    const fields = { album: 'wedding-gallery', uploadId: 'upload-1' }
+    const replay = () =>
+      t.action(api.lib.handleWebhook, {
+        ...signed(completed({ stored: [receipt('mine')] })),
+        storage,
+      })
+    await replay()
+    await t.action(api.lib.handleWebhook, {
+      ...signed(completed({ stored: [receipt('other')] }, { assembly_id: 'other' })),
+      storage,
+    })
+    for (const mismatch of [{ album: 'other' }, { uploadId: 'other' }]) {
+      await expect(
+        t.mutation(api.lib.retireAssembly, { assemblyId, ...fields, ...mismatch }),
+      ).rejects.toThrow('does not belong')
+    }
+    expect(await t.query(api.lib.listResults, { assemblyId })).toHaveLength(1)
+    await t.mutation(api.lib.retireAssembly, { assemblyId, ...fields })
+    await t.mutation(api.lib.retireAssembly, { assemblyId, ...fields })
+    await replay()
+    await t.mutation(internal.lib.upsertAssembly, { assemblyId, fields })
+    expect(await t.query(api.lib.getAssemblyStatus, { assemblyId })).toBeNull()
+    expect(await t.query(api.lib.listResults, { assemblyId })).toEqual([])
+    expect(await t.query(api.lib.listResults, { assemblyId: 'other' })).toHaveLength(1)
+  })
+
+  test('scoped adoption checks every stored version before hiding an asset', async () => {
+    const t = convexTest(schema, modules)
+    const historical = receipt('shared', { path: 'uploads/other/photo.jpg' })
+    await t.action(api.lib.handleWebhook, {
+      ...signed(completed({ stored: [historical] })),
+      storage,
+    })
+    const { id, original_id, ...asset } = receipt('shared')
+    await expect(
+      t.mutation(api.lib.adoptStoredAssetsForDeletion, {
+        album: 'wedding-gallery',
+        assets: [asset],
+        expectedPrefix: 'uploads/upload-1/',
+      }),
+    ).rejects.toThrow('outside the selected upload')
+    const visible = await t.query(api.lib.listStoredAssets, {
+      album: 'wedding-gallery',
+      paginationOpts: { numItems: 10, cursor: null },
+    })
+    expect(visible.page).toHaveLength(1)
   })
 })
 
