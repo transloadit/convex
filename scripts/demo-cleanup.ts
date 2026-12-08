@@ -2,6 +2,9 @@
 // tombstone) solely after Storage confirms the deletion, so an interrupted run is always safe to
 // repeat and nothing outside this deployment's demo prefix is ever deleted or forgotten.
 
+import { MAX_FILES_PER_UPLOAD, MAX_UPLOADS_PER_HOUR } from '../example/lib/upload-limits.ts'
+import type { readVerificationUploads } from './verification-uploads.ts'
+
 /** A canonical Storage receipt as the native catalog lists it. */
 export type StorageObject = {
   workspace: string
@@ -66,13 +69,16 @@ export type CleanupConvex = {
     error: string
   }) => Promise<unknown>
   /** Records unregistered objects as hidden ledger entries before anything deletes them. */
-  adoptForDeletion: (assets: StorageObject[]) => Promise<{ adopted: number; alreadyKnown: number }>
+  adoptForDeletion: (
+    assets: StorageObject[],
+    expectedPrefix?: string,
+  ) => Promise<{ adopted: number; alreadyKnown: number }>
   purgeAlbum: () => Promise<{ deletedResults: number; deletedAssemblies: number }>
 }
 
 export type CleanupStorage = {
   workspace: string
-  list: (prefix: string) => Promise<StorageObject[]>
+  list: (prefix: string, limit?: number) => Promise<StorageObject[]>
   /** The asset's current path, or null when Storage no longer has it. */
   currentPath: (assetId: string) => Promise<string | null>
   delete: (assetId: string) => Promise<void>
@@ -95,66 +101,92 @@ const errorText = (error: unknown) => {
   return [e?.code, e?.message ?? error].filter(Boolean).join(': ').slice(0, 500)
 }
 
+class VerificationError extends Error {}
+
+// SDK exceptions may include signed URLs or response bodies. Keep known service diagnoses
+// and protocol status codes. Only our own VerificationErrors carry loggable free text.
+const verificationErrorText = (error: unknown) => {
+  if (error instanceof VerificationError) return error.message
+  const reason = errorText(error)
+  return (
+    reason.match(
+      /\b(?:HTTP[ _][45]\d{2}|ETIMEDOUT|ECONNRESET|ENOTFOUND|fetch failed|Assembly does not belong to this upload|An asset version is outside the selected upload)\b/i,
+    )?.[0] ?? 'Request failed (details redacted)'
+  )
+}
+
 const isNotFound = (error: unknown) =>
   (error as { code?: unknown })?.code === 'DAM_RESOURCE_NOT_FOUND'
 
 const outsidePrefix = 'Outside the demo Storage prefix'
+
+async function* pendingDeletions(convex: CleanupConvex, batchSize: number) {
+  let cursor: string | null = null
+  for (;;) {
+    const pending = await convex.pendingStorageDeletions({ cursor, numItems: batchSize })
+    yield* pending.page
+    if (pending.isDone) return
+    cursor = pending.continueCursor
+  }
+}
 
 const drainStorageLedger = async (
   convex: CleanupConvex,
   storage: CleanupStorage,
   prefix: string,
   batchSize: number,
+  selectedAssetIds?: ReadonlySet<string>,
 ) => {
+  let failureReason: string | undefined
   const report = { deleted: 0, alreadyDeleted: 0, failed: 0, outsidePrefix: 0 }
   const attempted = new Set<string>()
-  let cursor: string | null = null
-  for (;;) {
-    // Paginate: entries that keep failing stay pending without blocking the assets behind them.
-    const pending = await convex.pendingStorageDeletions({ cursor, numItems: batchSize })
-    for (const entry of pending.page) {
-      const key = `${entry.workspace}:${entry.assetId}`
-      if (attempted.has(key)) continue
-      attempted.add(key)
-      const reference = { workspace: entry.workspace, assetId: entry.assetId }
-      const fail = async (error: string) => {
-        await convex.failStorageDeletion({ ...reference, error })
-        if (error === outsidePrefix) report.outsidePrefix += 1
-        else report.failed += 1
-      }
-      // Receipt paths are historical: also check where the asset lives now, because the ID
-      // selects the asset wherever it has moved.
-      if (
-        entry.workspace !== storage.workspace ||
-        entry.paths.some((path) => !path.startsWith(prefix))
-      ) {
+  for await (const entry of pendingDeletions(convex, batchSize)) {
+    if (
+      selectedAssetIds &&
+      (entry.workspace !== storage.workspace || !selectedAssetIds.has(entry.assetId))
+    )
+      continue
+    const key = `${entry.workspace}:${entry.assetId}`
+    if (attempted.has(key)) continue
+    attempted.add(key)
+    const reference = { workspace: entry.workspace, assetId: entry.assetId }
+    const fail = async (error: string) => {
+      failureReason ??= error
+      await convex.failStorageDeletion({ ...reference, error })
+      if (error === outsidePrefix) report.outsidePrefix += 1
+      else report.failed += 1
+    }
+    // Receipt paths are historical: also check where the asset lives now, because the ID
+    // selects the asset wherever it has moved.
+    if (
+      entry.workspace !== storage.workspace ||
+      entry.paths.some((path) => !path.startsWith(prefix))
+    ) {
+      await fail(outsidePrefix)
+      continue
+    }
+    try {
+      const current = await storage.currentPath(entry.assetId)
+      if (current !== null && !current.startsWith(prefix)) {
         await fail(outsidePrefix)
         continue
       }
-      try {
-        const current = await storage.currentPath(entry.assetId)
-        if (current !== null && !current.startsWith(prefix)) {
-          await fail(outsidePrefix)
-          continue
-        }
-        if (current !== null) {
-          await storage.delete(entry.assetId)
-          report.deleted += 1
-        } else {
-          report.alreadyDeleted += 1
-        }
-      } catch (error) {
-        if (!isNotFound(error)) {
-          await fail(errorText(error))
-          continue
-        }
+      if (current !== null) {
+        await storage.delete(entry.assetId)
+        report.deleted += 1
+      } else {
         report.alreadyDeleted += 1
       }
-      await convex.completeStorageDeletion(reference)
+    } catch (error) {
+      if (!isNotFound(error)) {
+        await fail(selectedAssetIds ? verificationErrorText(error) : errorText(error))
+        continue
+      }
+      report.alreadyDeleted += 1
     }
-    if (pending.isDone) return report
-    cursor = pending.continueCursor
+    await convex.completeStorageDeletion(reference)
   }
+  return { ...report, ...(selectedAssetIds && failureReason ? { failureReason } : {}) }
 }
 
 export const runDemoCleanup = async (
@@ -270,4 +302,118 @@ export const runDemoCleanup = async (
     convex: purged,
     retryNeeded,
   }
+}
+
+export type VerificationCleanup = {
+  reservations: (
+    userId: string,
+    recordedUploadIds: string[],
+  ) => Promise<{ uploadId: string; storagePrefix?: string }[]>
+  settle: (assemblyId: string, uploadId: string, userId: string) => Promise<StorageObject[]>
+  finish: (userId: string, uploadId: string, assemblyIds: string[]) => Promise<unknown>
+}
+
+export async function cleanVerificationUploads(
+  convex: CleanupConvex,
+  storage: CleanupStorage,
+  verification: VerificationCleanup,
+  run: ReturnType<typeof readVerificationUploads>,
+  expectedPrefix: string,
+) {
+  if (!expectedPrefix || (await convex.summary()).storagePrefix !== expectedPrefix) {
+    throw new Error('Storage prefix does not match the expected deployment namespace')
+  }
+  // An early navigation or login failure cannot have signed an upload.
+  if (!run.userId) {
+    if (run.uploads.size) throw new Error('Missing verification guest')
+    return { uploads: 0 }
+  }
+  // The verifier runs for less than an hour with a fresh guest: at most 6 reservations.
+  // Each signs at most 12 files, each producing an original, a video and a poster at most.
+  const maxAssets = MAX_FILES_PER_UPLOAD * 3
+  const reservationOverflow = 'Verification reservation limit exceeded'
+  const assetOverflow = 'Verification asset limit exceeded'
+  if (run.uploads.size > MAX_UPLOADS_PER_HOUR) throw new Error(reservationOverflow)
+  const reservations = await verification.reservations(run.userId, [...run.uploads.keys()])
+  if (reservations.length > MAX_UPLOADS_PER_HOUR) throw new Error(reservationOverflow)
+
+  // Freeze the selection for every upload before adoption, deletion or retirement begins.
+  const plans = []
+  for (const { uploadId, storagePrefix: prefix } of reservations) {
+    if (prefix !== `${expectedPrefix}${uploadId}/`)
+      throw new Error('Invalid verification upload prefix')
+    const ids = [...(run.uploads.get(uploadId) ?? [])]
+    if (ids.length > MAX_FILES_PER_UPLOAD) throw new Error('Verification Assembly limit exceeded')
+    const versions = new Map<string, StorageObject>()
+    const addReceipt = (asset: StorageObject) => {
+      if (asset.workspace !== storage.workspace || !asset.path.startsWith(prefix))
+        throw new VerificationError('Storage receipt outside the selected upload')
+      versions.set(JSON.stringify([asset.asset_id, asset.version_id]), asset)
+      if (versions.size > maxAssets) throw new VerificationError(assetOverflow)
+    }
+    try {
+      for (const id of ids) {
+        for (const asset of await verification.settle(id, uploadId, run.userId)) addReceipt(asset)
+      }
+      const listed = await storage.list(prefix, maxAssets + 1)
+      if (listed.length > maxAssets) throw new VerificationError(assetOverflow)
+      for (const asset of listed) addReceipt(asset)
+    } catch (error) {
+      throw new Error(
+        `Incomplete verification cleanup: ${uploadId} while selecting assets: ${verificationErrorText(error)}`,
+      )
+    }
+    const receipts = [...versions.values()]
+    plans.push({
+      uploadId,
+      prefix,
+      ids,
+      receipts,
+      assetIds: new Set(receipts.map((asset) => asset.asset_id)),
+    })
+  }
+
+  // Include retries whose bytes have gone but whose ledger completion was interrupted.
+  // Later ledger pages may acquire new entries; the deletion pass accepts only this snapshot.
+  if (plans.length) {
+    for await (const entry of pendingDeletions(convex, 100)) {
+      if (entry.workspace !== storage.workspace) continue
+      for (const plan of plans) {
+        if (!entry.paths.some((path) => path.startsWith(plan.prefix))) continue
+        plan.assetIds.add(entry.assetId)
+        if (plan.assetIds.size > maxAssets) throw new VerificationError(assetOverflow)
+      }
+    }
+  }
+
+  const failures: string[] = []
+  for (const { uploadId, prefix, ids, receipts, assetIds } of plans) {
+    let stage = 'checking current Storage paths'
+    try {
+      if (!run.uploads.has(uploadId) && assetIds.size)
+        throw new VerificationError('Unacknowledged Assembly creation')
+      for (const assetId of assetIds) {
+        const current = await storage.currentPath(assetId)
+        if (current !== null && !current.startsWith(prefix))
+          throw new VerificationError(outsidePrefix)
+      }
+      stage = 'deleting assets through the Storage ledger'
+      for (let index = 0; index < receipts.length; index += MAX_FILES_PER_UPLOAD) {
+        await convex.adoptForDeletion(receipts.slice(index, index + MAX_FILES_PER_UPLOAD), prefix)
+      }
+      const ledger = await drainStorageLedger(convex, storage, prefix, 100, assetIds)
+      if (ledger.failureReason) throw new VerificationError(ledger.failureReason)
+      if ((await storage.list(prefix, 1)).length)
+        throw new VerificationError('Storage deletion incomplete')
+      // A started request with a lost response may still produce a webhook. Keep its reservation.
+      if (run.pending.has(uploadId) || (!ids.length && receipts.length > 0))
+        throw new VerificationError('Unacknowledged Assembly creation')
+      stage = 'retiring Convex results'
+      await verification.finish(run.userId, uploadId, ids)
+    } catch (error) {
+      failures.push(`${uploadId} while ${stage}: ${verificationErrorText(error)}`)
+    }
+  }
+  if (failures.length) throw new Error(`Incomplete verification cleanup: ${failures.join(', ')}`)
+  return { uploads: reservations.length }
 }

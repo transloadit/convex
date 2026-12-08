@@ -18,7 +18,9 @@ export default defineSchema({
     fileCount: v.number(),
     storagePrefix: v.optional(v.string()),
     createdAt: v.number(),
-  }).index('by_uploadId', ['uploadId']),
+  })
+    .index('by_uploadId', ['uploadId'])
+    .index('by_user_album', ['userId', 'album']),
   uploadLimits: defineTable({
     userId: v.string(),
     windowStart: v.number(),

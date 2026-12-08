@@ -726,3 +726,142 @@ describe('cleanup summary', () => {
     ).toMatchObject({ count: 0, isDone: true })
   })
 })
+
+test('verification retires only the recorded Assembly and a webhook replay cannot restore it', async () => {
+  const t = setup()
+  const guest = await admit(t, 'Alex')
+  const own = await upload(guest, t, 'own')
+  const earlier = await upload(await admit(t, 'Alex'), t, 'earlier')
+  const other = await upload(await admit(t, 'Other guest'), t, 'other')
+  const album = 'wedding-gallery'
+  const uploadId = own.params.fields.uploadId
+  const userId = own.params.fields.userId
+  const reservation = { album, uploadId, userId }
+  const reservations = () =>
+    t.query(api.storageCleanup.verificationUploads, {
+      album,
+      userId,
+      recordedUploadIds: [uploadId],
+    })
+  expect(await reservations()).toEqual([{ uploadId, storagePrefix: own.prefix }])
+  await expect(
+    t.mutation(api.storageCleanup.finishVerificationUpload, {
+      ...reservation,
+      assemblyIds: ['assembly-other'],
+    }),
+  ).rejects.toThrow('does not belong')
+  const { id, ...asset } = own.asset
+  await t.mutation(api.storageCleanup.adopt, { album, assets: [asset], expectedPrefix: own.prefix })
+  await t.mutation(api.storageCleanup.complete, { workspace, assetId: asset.asset_id })
+  const finish = () =>
+    t.mutation(api.storageCleanup.finishVerificationUpload, {
+      ...reservation,
+      assemblyIds: ['assembly-own'],
+    })
+  await finish()
+  await finish()
+  await t.action(components.transloadit.lib.handleWebhook, {
+    verifySignature: false,
+    storage: { workspace },
+    payload: {
+      assembly_id: 'assembly-own',
+      ok: 'ASSEMBLY_COMPLETED',
+      fields: own.params.fields,
+      results: { ':original': [{ id, ...asset }] },
+    },
+  })
+  expect(await reservations()).toEqual([])
+  expect(
+    await t.query(components.transloadit.lib.getAssemblyStatus, { assemblyId: 'assembly-own' }),
+  ).toBeNull()
+  expect(
+    await t.query(components.transloadit.lib.listResults, { assemblyId: 'assembly-own' }),
+  ).toEqual([])
+  for (const [seed, item] of [
+    ['earlier', earlier],
+    ['other', other],
+  ] as const) {
+    expect(
+      await t.query(components.transloadit.lib.listResults, { assemblyId: 'assembly-' + seed }),
+    ).toHaveLength(1)
+    expect(await guest.query(api.media.forDelivery, request(item.asset))).not.toBeNull()
+  }
+})
+
+test('verification cannot claim another guest’s reservation, even with its exact upload ID', async () => {
+  const t = setup()
+  const owner = await admit(t, 'Test guest')
+  const other = await admit(t, 'Same display name')
+  const own = await upload(owner, t, 'owner')
+  const foreign = await upload(other, t, 'foreign')
+  const args = {
+    album: 'wedding-gallery',
+    uploadId: foreign.params.fields.uploadId,
+    userId: own.params.fields.userId,
+  }
+  expect(
+    await t.query(api.storageCleanup.verificationUploads, {
+      album: args.album,
+      userId: args.userId,
+      recordedUploadIds: [],
+    }),
+  ).toEqual([{ uploadId: own.params.fields.uploadId, storagePrefix: own.prefix }])
+  await expect(
+    t.query(api.storageCleanup.verificationUploads, {
+      album: args.album,
+      userId: args.userId,
+      recordedUploadIds: [args.uploadId],
+    }),
+  ).rejects.toThrow('another guest')
+  await expect(
+    t.mutation(api.storageCleanup.finishVerificationUpload, { ...args, assemblyIds: [] }),
+  ).rejects.toThrow('another guest')
+  expect(await other.query(api.media.forDelivery, request(foreign.asset))).not.toBeNull()
+})
+
+test('a late create response cannot upsert a retired Assembly', async () => {
+  const t = setup()
+  const own = await upload(await admit(t, 'Test guest'), t, 'late-create')
+  const assemblyId = 'assembly-late-create'
+  await t.mutation(components.transloadit.lib.retireAssembly, {
+    assemblyId,
+    album: 'wedding-gallery',
+    uploadId: own.params.fields.uploadId,
+  })
+  await t.mutation(components.transloadit.lib.upsertAssembly, {
+    assemblyId,
+    fields: own.params.fields,
+  })
+  expect(await t.query(components.transloadit.lib.getAssemblyStatus, { assemblyId })).toBeNull()
+})
+
+test('verification refuses an oversized guest history instead of returning a partial selection', async () => {
+  const t = setup()
+  const album = 'wedding-gallery'
+  const userId = 'verification-guest'
+  const add = (count: number, guest: string, selectedAlbum = album) =>
+    t.run(async (ctx) => {
+      for (let i = 0; i < count; i++) {
+        await ctx.db.insert('uploads', {
+          uploadId: crypto.randomUUID(),
+          userId: guest,
+          album: selectedAlbum,
+          guestName: 'Test guest',
+          fileCount: 1,
+          createdAt: Date.now(),
+        })
+      }
+    })
+  const reservations = () =>
+    t.query(api.storageCleanup.verificationUploads, {
+      album,
+      userId,
+      recordedUploadIds: [],
+    })
+  await add(7, 'different-guest')
+  await add(7, userId, 'different-album')
+  await add(6, userId)
+  expect(await reservations()).toHaveLength(6)
+  await add(1, userId)
+  await expect(reservations()).rejects.toThrow('reservation limit exceeded')
+})

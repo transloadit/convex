@@ -2,5 +2,10 @@
   "//": "Code that Node runs by stripping types. Dependencies may ship other TypeScript sources.",
   "extends": "./tsconfig.json",
   "compilerOptions": { "erasableSyntaxOnly": true },
-  "include": ["./example/lib/transloadit-steps.ts", "./scripts/**/*.ts", "./src/debug/**/*"]
+  "include": [
+    "./example/lib/transloadit-steps.ts",
+    "./example/lib/upload-limits.ts",
+    "./scripts/**/*.ts",
+    "./src/debug/**/*"
+  ]
 }

@@ -26,6 +26,7 @@
   },
   "include": [
     "./example/lib/transloadit-steps.ts",
+    "./example/lib/upload-limits.ts",
     "./package.json",
     "./src/**/*",
     "./scripts/**/*.ts",
