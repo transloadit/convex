@@ -79,6 +79,18 @@ This creates a server-side helper, **not public Convex endpoints**. Call its met
 automatically allowed to access every album or Assembly. Keep pipeline, Template, Workspace,
 ownership fields and Storage paths server-chosen; do not forward arbitrary browser signing inputs.
 
+Owner-only refreshes with `expectedFields` require **`@transloadit/convex` 0.8.0 or later**.
+Earlier JavaScript clients ignore the third argument and skip the checks. Supply at least one
+field, with string values derived from the authenticated session and album on the server.
+If a value is missing or differs, the refresh fails before saving the Assembly, results or
+Storage receipts.
+
+```ts
+await transloadit.refreshAssembly(ctx, assemblyId, {
+  expectedFields: { album, userId: guest.userId },
+});
+```
+
 The runnable [wedding app](example/) is the reference integration, rather than a second copy of its
 access rules here:
 

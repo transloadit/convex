@@ -1,17 +1,14 @@
-import { vAssemblyResponse, vAssemblyResultResponse } from '@transloadit/convex'
+import { Transloadit, vAssemblyResponse, vAssemblyResultResponse } from '@transloadit/convex'
 import { v } from 'convex/values'
 import { album } from '../lib/album-access'
 import { getGuestName } from '../lib/guest-name'
-import { getStorageConfig } from '../lib/storage'
+import { getStorageWorkspace } from '../lib/storage'
 import { components, internal } from './_generated/api'
 import { action, internalAction, internalMutation, type QueryCtx, query } from './_generated/server'
 import { requireGuest } from './guests'
 
-const requireEnv = (name: string) => {
-  const value = process.env[name]
-  if (!value) throw new Error(`Missing ${name}`)
-  return value
-}
+const client = () =>
+  new Transloadit(components.transloadit, { storageWorkspace: getStorageWorkspace() ?? '' })
 
 const ownedAssembly = async (ctx: QueryCtx, assemblyId: string) => {
   const guest = await requireGuest(ctx)
@@ -61,31 +58,31 @@ export const listAssemblies = query({
   },
 })
 
+type Refresh = Transloadit['refreshAssembly']
+
 export const refreshAssembly = action({
   args: { assemblyId: v.string() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { assemblyId }): ReturnType<Refresh> => {
     const guest = await ctx.runQuery(internal.guests.requireViewer, {})
-    return ctx.runAction(components.transloadit.lib.refreshAssembly, {
-      ...args,
-      expectedFields: { album, userId: guest.userId },
-      config: {
-        authKey: requireEnv('TRANSLOADIT_KEY'),
-        authSecret: requireEnv('TRANSLOADIT_SECRET'),
-      },
-      storage: getStorageConfig(),
-    })
+    const options = { expectedFields: { album, userId: guest.userId } }
+    // The hosted app's 0.7.1 client ignores the third argument. Once the app pins
+    // 0.8.0 or later, remove this adapter and call client().refreshAssembly(ctx, assemblyId, options).
+    type Ctx = Parameters<Refresh>[0]
+    const transloadit: {
+      refreshAssembly(ctx: Ctx, id: string, checks: typeof options): ReturnType<Refresh>
+    } = client()
+    const refreshCtx: Ctx = {
+      ...ctx,
+      runAction: (action, args) => ctx.runAction(action, { ...args, ...options }),
+    }
+    return transloadit.refreshAssembly(refreshCtx, assemblyId, options)
   },
 })
 
 // Only the verified webhook HTTP route can enqueue payloads. No guest-facing ingestion API.
 export const queueWebhook = internalAction({
   args: { payload: v.any(), rawBody: v.optional(v.string()), signature: v.optional(v.string()) },
-  handler: (ctx, args) =>
-    ctx.runAction(components.transloadit.lib.queueWebhook, {
-      ...args,
-      config: { authSecret: requireEnv('TRANSLOADIT_SECRET') },
-      storage: getStorageConfig(),
-    }),
+  handler: (ctx, args) => client().queueWebhook(ctx, args),
 })
 
 // The cleanup script uses admin authentication; guests must never be able to purge an album.

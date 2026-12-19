@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import { createHmac, generateKeyPairSync } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { anyApi, componentsGeneric } from 'convex/server'
 import { convexTest } from 'convex-test'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -92,6 +93,7 @@ beforeEach(() => vi.stubEnv('WEDDING_UPLOAD_CODE', ''))
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -189,6 +191,49 @@ test('rejects unauthenticated and legacy anonymous sessions on every album read 
     expect(await t.query(api.guests.viewer, {})).toBeNull()
   }
 })
+
+test.for(['source', 'published'])(
+  'refresh with the %s client saves only this guest’s uploads from this album',
+  async (version, { onTestFinished }) => {
+    if (version === 'published') {
+      // Vitest normally aliases the client to source. Exercise the hosted app's actual pin too.
+      const installed = createRequire(import.meta.url).resolve('@transloadit/convex')
+      vi.resetModules()
+      vi.doMock('@transloadit/convex', () => import(installed))
+      onTestFinished(() => {
+        vi.doUnmock('@transloadit/convex')
+        vi.resetModules()
+      })
+    }
+    vi.stubEnv('TRANSLOADIT_KEY', 'test-key')
+    vi.stubEnv('TRANSLOADIT_SECRET', 'test-secret')
+    vi.stubEnv('TRANSLOADIT_WORKSPACE', undefined)
+    const t = await admitted()
+    const { userId } = await t.query(api.guests.viewer, {})
+    const assemblyId = 'refresh'
+    const refresh = () => t.action(api.transloadit.refreshAssembly, { assemblyId })
+    const respond = (album: string, owner: string) =>
+      vi.stubGlobal('fetch', async () =>
+        Response.json({
+          assembly_id: assemblyId,
+          ok: 'ASSEMBLY_COMPLETED',
+          fields: { album, userId: owner },
+          results: photos(assemblyId),
+        }),
+      )
+
+    respond('wedding-gallery', 'another-user')
+    await expect(refresh()).rejects.toThrow('expected fields')
+    respond('another-album', userId)
+    await expect(refresh()).rejects.toThrow('expected fields')
+    expect(await t.query(components.transloadit.lib.getAssemblyStatus, { assemblyId })).toBeNull()
+    expect(await t.query(components.transloadit.lib.listResults, { assemblyId })).toEqual([])
+
+    respond('wedding-gallery', userId)
+    await expect(refresh()).resolves.toMatchObject({ assemblyId, resultCount: 1 })
+    expect(await t.query(api.transloadit.listResults, { assemblyId })).toHaveLength(1)
+  },
+)
 
 test('status and result queries only reveal the current guest’s uploads from this album', async () => {
   const t = await admitted()
