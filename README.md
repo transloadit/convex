@@ -86,9 +86,8 @@ If a value is missing or differs, the refresh fails before saving the Assembly, 
 Storage receipts.
 
 ```ts
-await transloadit.refreshAssembly(ctx, assemblyId, {
-  expectedFields: { album, userId: guest.userId },
-});
+const expectedFields = { album, userId: guest.userId };
+await transloadit.refreshAssembly(ctx, assemblyId, { expectedFields });
 ```
 
 The runnable [wedding app](example/) is the reference integration, rather than a second copy of its

@@ -58,24 +58,12 @@ export const listAssemblies = query({
   },
 })
 
-type Refresh = Transloadit['refreshAssembly']
-
 export const refreshAssembly = action({
   args: { assemblyId: v.string() },
-  handler: async (ctx, { assemblyId }): ReturnType<Refresh> => {
+  handler: async (ctx, { assemblyId }): ReturnType<Transloadit['refreshAssembly']> => {
     const guest = await ctx.runQuery(internal.guests.requireViewer, {})
-    const options = { expectedFields: { album, userId: guest.userId } }
-    // The hosted app's 0.7.1 client ignores the third argument. Once the app pins
-    // 0.8.0 or later, remove this adapter and call client().refreshAssembly(ctx, assemblyId, options).
-    type Ctx = Parameters<Refresh>[0]
-    const transloadit: {
-      refreshAssembly(ctx: Ctx, id: string, checks: typeof options): ReturnType<Refresh>
-    } = client()
-    const refreshCtx: Ctx = {
-      ...ctx,
-      runAction: (action, args) => ctx.runAction(action, { ...args, ...options }),
-    }
-    return transloadit.refreshAssembly(refreshCtx, assemblyId, options)
+    const expectedFields = { album, userId: guest.userId }
+    return client().refreshAssembly(ctx, assemblyId, { expectedFields })
   },
 })
 

@@ -56,7 +56,7 @@ Implementation in this checkout (December 2026):
 - **Authorization.** `media:forDelivery` is the delivery route's single check: a live session with
   the current invitation, this album, the exact retained version and an explicit `preview`,
   `original` or `download` action. It returns the stored receipt or `null`.
-- **Delivery.** `/api/transloadit/media` is Viewer's `createStorageRoute` with explicit,
+- **Delivery.** `/api/transloadit/media` uses Viewer's `createNextStorageRoute` with explicit,
   server-only `TRANSLOADIT_SMART_CDN_KEY`, `TRANSLOADIT_SMART_CDN_SECRET` and
   `TRANSLOADIT_SMART_CDN_WORKSPACE` (a least-privilege `smart_cdn:sign` key). The gallery renders
   thumbnails with `@transloadit/viewer/react` `Image` and full photos with `ImagePreview` from
