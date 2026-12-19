@@ -31,11 +31,6 @@ export const getStorageWorkspace = () => {
   return workspace
 }
 
-export const getStorageConfig = () => {
-  const workspace = getStorageWorkspace()
-  return workspace ? { workspace } : undefined
-}
-
 /** Everything this deployment's demo stores for one album; cleanup never leaves this prefix. */
 export const getAlbumStoragePrefix = (albumName: string) => {
   const namespace = storageNamespace()

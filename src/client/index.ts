@@ -118,6 +118,11 @@ export interface TransloaditConfig {
   storageWorkspace?: string
 }
 
+export interface RefreshAssemblyOptions {
+  /** One or more server-chosen fields that must match the fetched Assembly before saving it. */
+  expectedFields: Record<string, string>
+}
+
 export type TransloaditComponent = ComponentApi
 
 function optionalEnv(name: string): string | undefined {
@@ -222,9 +227,21 @@ export class TransloaditClient {
     })
   }
 
-  async refreshAssembly(ctx: RunActionCtx, assemblyId: string) {
+  async refreshAssembly(ctx: RunActionCtx, assemblyId: string, options?: RefreshAssemblyOptions) {
+    const expectedFields = options?.expectedFields
+    if (options !== undefined) {
+      // Convex can omit undefined values and the __proto__ key when serializing the checks.
+      const entries = Object.entries(expectedFields ?? {})
+      if (
+        entries.length === 0 ||
+        entries.some(([key, value]) => key === '__proto__' || typeof value !== 'string')
+      ) {
+        throw new TypeError('expectedFields must be a nonempty string map without __proto__')
+      }
+    }
     return ctx.runAction(this.component.lib.refreshAssembly, {
       assemblyId,
+      ...(expectedFields === undefined ? {} : { expectedFields }),
       config: { authKey: this.config.authKey, authSecret: this.config.authSecret },
       storage: this.storage,
     })

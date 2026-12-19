@@ -1,6 +1,14 @@
 import { expectTypeOf, test } from 'vitest'
 import type { StoredMediaResponse, TransloaditClient } from './index.ts'
 
+test('refresh options require a map of string field checks when supplied', () => {
+  type Options = Parameters<TransloaditClient['refreshAssembly']>[2]
+  expectTypeOf<undefined>().toExtend<Options>()
+  expectTypeOf<{ expectedFields: { userId: string } }>().toExtend<Options>()
+  expectTypeOf<{ expectedFields: undefined }>().not.toExtend<Options>()
+  expectTypeOf<{ expectedFields: { userId: number } }>().not.toExtend<Options>()
+})
+
 test('metadata fields accept objects and reject primitive payloads', () => {
   type Fields = Parameters<TransloaditClient['storeAssemblyMetadata']>[1]['fields']
   expectTypeOf<{ album: string; guest: { name: string } }>().toExtend<Fields>()

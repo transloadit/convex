@@ -84,6 +84,47 @@ describe('operation-scoped credentials', () => {
     })
   })
 
+  test('refresh forwards field checks for one call and keeps credentials and Storage', async () => {
+    const config = { authKey: 'test-key', authSecret: 'test-secret' }
+    const client = new Transloadit(component, { ...config, storageWorkspace: 'test-workspace' })
+    const runAction = vi.fn<RunActionCtx['runAction']>()
+    const ctx = {
+      runAction,
+      runQuery: vi.fn<RunQueryCtx['runQuery']>(),
+      runMutation: vi.fn<RunActionCtx['runMutation']>(),
+    }
+    const expectedFields = { album: 'album', userId: 'guest' }
+    const args = { assemblyId: 'assembly', config, storage: { workspace: 'test-workspace' } }
+    await client.refreshAssembly(ctx, 'assembly', { expectedFields })
+    await client.refreshAssembly(ctx, 'assembly')
+    expect(runAction.mock.calls.map(([, request]) => request)).toStrictEqual([
+      { ...args, expectedFields },
+      args,
+    ])
+  })
+
+  test('refresh rejects invalid field checks before calling Convex', async () => {
+    const client = new Transloadit(component, { authKey: 'test-key', authSecret: 'test-secret' })
+    const ctx = {
+      runAction: vi.fn<RunActionCtx['runAction']>(),
+      runQuery: vi.fn<RunQueryCtx['runQuery']>(),
+      runMutation: vi.fn<RunActionCtx['runMutation']>(),
+    }
+    for (const expectedFields of [
+      undefined,
+      {},
+      { album: 'album', userId: undefined },
+      { ['__proto__']: 'value' },
+      { userId: 42 },
+    ]) {
+      // @ts-expect-error JavaScript callers can supply missing or non-string values.
+      await expect(client.refreshAssembly(ctx, 'assembly', { expectedFields })).rejects.toThrow(
+        'expectedFields',
+      )
+    }
+    expect(ctx.runAction).not.toHaveBeenCalled()
+  })
+
   test('retains explicit configuration and mutable public credential fields', async () => {
     vi.stubEnv('TRANSLOADIT_KEY', 'environment-key')
     vi.stubEnv('TRANSLOADIT_SECRET', 'environment-secret')
