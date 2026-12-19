@@ -1,5 +1,13 @@
 # @transloadit/convex
 
+## 0.8.0
+
+### Minor Changes
+
+- 294cb67: `refreshAssembly(ctx, assemblyId, { expectedFields })` now lets server actions require one or more
+  matching string fields before saving Assembly status, results or Storage receipts. Existing
+  two-argument calls keep their behavior.
+
 ## 0.7.1
 
 ### Patch Changes
