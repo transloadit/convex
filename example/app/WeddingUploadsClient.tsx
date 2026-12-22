@@ -198,8 +198,7 @@ const CloudWeddingUploads = ({
       return
     }
     setStage('creating')
-    const submitted = uppy.getFiles()
-    if (!submitted.length) {
+    if (!uppy.getFiles().length) {
       setError('FILES_REQUIRED')
       setStage('error')
       return
@@ -215,9 +214,9 @@ const CloudWeddingUploads = ({
 
     // Core runs retries and new files in separate batches and returns only the last result.
     const completedAssemblies = new Set<string>()
-    let uploadId = ''
-    const startBatch = (id: string, files: unknown[]) => {
-      uploadId = id
+    const submitted = new Set<string>()
+    const startBatch = (_id: string, files: { id: string }[]) => {
+      for (const file of files) submitted.add(file.id)
       fileCountRef.current = files.length
       // Polling follows the new Assembly. Give the completed retry a final refresh as a
       // fallback for its webhook, without blocking the new files on a status request.
@@ -225,6 +224,7 @@ const CloudWeddingUploads = ({
         void refreshAssembly({ assemblyId }).catch(() => {})
       }
     }
+    // With waitForEncoding enabled, completion arrives before the upload promise settles.
     const onComplete = (assembly: UppyAssembly) => {
       if (assembly.assembly_id && assembly.ok === ASSEMBLY_STATUS_COMPLETED && !assembly.error) {
         completedAssemblies.add(assembly.assembly_id)
@@ -234,9 +234,6 @@ const CloudWeddingUploads = ({
     uppy.on('transloadit:complete', onComplete)
     let failure: UploadErrorCode | null = null
     try {
-      // A fresh Assembly needs fresh transfers, including after a rejected retry.
-      // resetProgress drops stale Tus URLs and keeps the file errors Core uses for retry.
-      uppy.resetProgress()
       await uppy.upload()
     } catch (err) {
       failure = getUploadErrorCode(err)
@@ -248,7 +245,7 @@ const CloudWeddingUploads = ({
 
     // A later batch can reject after an earlier one already reached the album.
     const completed: string[] = []
-    for (const { id } of submitted) {
+    for (const id of submitted) {
       const file = uppy.getFile(id)
       if (!file?.progress.uploadComplete || file.error) continue
       if (file.transloadit && !completedAssemblies.has(file.transloadit.assembly)) {
@@ -258,15 +255,17 @@ const CloudWeddingUploads = ({
         completed.push(id)
       }
     }
-    const partial = completed.length !== submitted.length || !!failure
+    const partial = !completed.length || completed.length !== submitted.size || !!failure
     if (completed.length) {
       uppy.removeFiles(completed)
-      setUploadSuccess({ id: uploadId, count: completed.length, partial })
+      setUploadSuccess({ assemblyIds: [...completedAssemblies], count: completed.length, partial })
     }
     if (partial) {
-      // Starting the new files clears the error used by Dashboard's status bar.
+      // Drop stale Tus URLs and allow additions again. Core keeps per-file errors for
+      // retry, but Dashboard's status bar also needs the batch error restored.
+      uppy.resetProgress()
       const error = uppy.getFiles().find((file) => file.error)?.error
-      if (error && !uppy.getState().error) uppy.setState({ error })
+      if (error) uppy.setState({ error })
       setError(failure ?? 'UPLOAD_FAILED')
       setStage('error')
       return

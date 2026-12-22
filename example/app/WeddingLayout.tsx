@@ -46,15 +46,15 @@ class UploaderBoundary extends Component<
 }
 
 export type Toast = { id: string; guestName?: string; fileCount?: number }
-export type UploadSuccess = { id: string; count: number; partial?: boolean }
+export type UploadSuccess = { assemblyIds: readonly string[]; count: number; partial?: boolean }
 
 // Live queries and polling can render a batch shortly after its upload resolves.
 const revealWaitMs = 15_000
 
-// Scrolls to a batch's first gallery card. Focus moves only when the guest asked for it.
-const revealUpload = (collection: HTMLElement, assemblyId: string, focus: boolean) => {
+// Reveal the first available card from any completed batch in this submission.
+const revealUpload = (collection: HTMLElement, assemblyIds: readonly string[], focus: boolean) => {
   const card = Array.from(collection.querySelectorAll<HTMLElement>('[data-assembly-id]')).find(
-    (element) => element.dataset.assemblyId === assemblyId,
+    (element) => assemblyIds.includes(element.dataset.assemblyId ?? ''),
   )
   if (!card) return false
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -183,28 +183,25 @@ export const WeddingLayout = ({
   const formId = useId()
   const [uploadOpen, setUploadOpen] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [visibleSuccess, setVisibleSuccess] = useState<
-    (UploadSuccess & { assemblyId: string | null }) | null
-  >(null)
-  const [pendingReveal, setPendingReveal] = useState<{ assemblyId: string; focus: boolean } | null>(
-    null,
-  )
+  const [visibleSuccess, setVisibleSuccess] = useState<UploadSuccess | null>(null)
+  const [pendingReveal, setPendingReveal] = useState<{
+    assemblyIds: readonly string[]
+    focus: boolean
+  } | null>(null)
   const [successFocused, setSuccessFocused] = useState(false)
   const collectionRef = useRef<HTMLElement>(null)
-  // Read at completion time; declared first so they are current when the success effect runs.
+  // Read at completion time so reopening doesn't replay the previous success.
   const uploadOpenRef = useRef(uploadOpen)
-  const assemblyIdRef = useRef(assemblyId)
   useEffect(() => {
     uploadOpenRef.current = uploadOpen
-    assemblyIdRef.current = assemblyId
-  })
+  }, [uploadOpen])
   useEffect(() => {
     if (!uploadSuccess || uploadSuccess.partial) return
-    const batch = assemblyIdRef.current
-    // Guests who watched the upload see the result; guests who kept browsing keep their place.
-    if (uploadOpenRef.current && batch) setPendingReveal({ assemblyId: batch, focus: false })
+    const { assemblyIds } = uploadSuccess
+    // Guests who kept browsing keep their place.
+    if (uploadOpenRef.current && assemblyIds.length) setPendingReveal({ assemblyIds, focus: false })
     setUploadOpen(false)
-    setVisibleSuccess({ ...uploadSuccess, assemblyId: batch })
+    setVisibleSuccess(uploadSuccess)
     setSuccessFocused(false)
   }, [uploadSuccess])
   useEffect(() => {
@@ -220,15 +217,15 @@ export const WeddingLayout = ({
     const collection = collectionRef.current
     // Runs after the dialog closed and restored focus, so a requested focus is not undone.
     if (!pendingReveal || !collection || uploadOpen) return
-    const { assemblyId: batch, focus } = pendingReveal
-    if (revealUpload(collection, batch, focus)) {
+    const { assemblyIds, focus } = pendingReveal
+    if (revealUpload(collection, assemblyIds, focus)) {
       setPendingReveal(null)
       return
     }
     // An explicit request shows the album at once, then moves to the items when they render.
     if (focus) collection.scrollIntoView({ block: 'start' })
     const observer = new MutationObserver(() => {
-      if (revealUpload(collection, batch, focus)) setPendingReveal(null)
+      if (revealUpload(collection, assemblyIds, focus)) setPendingReveal(null)
     })
     observer.observe(collection, { childList: true, subtree: true })
     const timer = setTimeout(() => setPendingReveal(null), revealWaitMs)
@@ -260,18 +257,17 @@ export const WeddingLayout = ({
             ✓
           </span>
           <span className="toast-text">{t('upload.success', { count: visibleSuccess.count })}</span>
-          {visibleSuccess.assemblyId && (
+          {visibleSuccess.assemblyIds.length > 0 && (
             <button
               type="button"
               className="toast-action"
               {...holdSuccess}
               onClick={() => {
-                if (!visibleSuccess.assemblyId) return
                 // From inside a reopened uploader, close it first; the reveal waits for the card.
                 // Moving the notification out of the dialog unmounts these buttons without a blur.
                 setSuccessFocused(false)
                 setUploadOpen(false)
-                setPendingReveal({ assemblyId: visibleSuccess.assemblyId, focus: true })
+                setPendingReveal({ assemblyIds: visibleSuccess.assemblyIds, focus: true })
               }}
             >
               {t('upload.showNew')}
@@ -472,7 +468,7 @@ export const WeddingLayout = ({
           </label>
         </form>
         <UploaderBoundary fallback={<p role="alert">{t('upload.loadFailed')}</p>}>
-          <div data-testid="uppy-dashboard">
+          <div data-testid="uppy-dashboard" inert={isUploading}>
             {uploaderFailed ? (
               <p role="alert">{t('upload.loadFailed')}</p>
             ) : uppy ? (

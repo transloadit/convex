@@ -70,8 +70,12 @@ async function openUploader() {
     uppy.emit('upload-start', files)
     for (const file of files) {
       transfers.push(file.name)
-      if (fail.file === file.name) uppy.emit('upload-error', file, new Error('Transfer failed'))
-      else uppy.emit('upload-success', file, { status: 200 })
+      if (fail.file === file.name) {
+        uppy.setFileState(file.id, { tus: { uploadUrl: 'https://example.invalid/old' } })
+        uppy.emit('upload-error', file, new Error('Transfer failed'))
+      } else {
+        uppy.emit('upload-success', file, { status: 200 })
+      }
     }
     const assembly = plugin.getAssembly()
     if (!assembly) return
@@ -108,6 +112,7 @@ test('keeps a failed retry when a new file succeeds and retries only the remaini
   expect(transfers).toEqual(['A.jpg', 'A.jpg', 'B.jpg'])
   expect(selected()).toEqual(['A.jpg'])
   expect(uppy.getObjectOfFilesPerState().isAllErrored).toBe(true)
+  expect(uppy.getObjectOfFilesPerState().isUploadInProgress).toBe(false)
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.getByRole('alert').textContent).toContain('Your upload could not be completed')
   expect(screen.getByRole('alert').textContent).toContain('1 file successfully added')
@@ -135,6 +140,14 @@ test('counts both successful transfers and leaves files added during completion 
   expect(sign.mock.calls).toEqual(Array(3).fill([{ guestName: 'Alex', fileCount: 1 }]))
   expect(refresh).toHaveBeenCalledWith({ assemblyId: '2' })
   expect(refresh).toHaveBeenCalledWith({ assemblyId: '3' })
+})
+
+test('retires a file Core picks up between the retry and the next batch', async () => {
+  const { uppy, add, upload, selected, transfers } = await failedUpload()
+  uppy.once('upload-error', () => add('B.jpg'))
+  await upload()
+  expect(transfers).toEqual(['A.jpg', 'A.jpg', 'B.jpg'])
+  expect(selected()).toEqual(['A.jpg'])
 })
 
 test('dismisses the previous success as soon as a new submission starts, even if it fails', async () => {
@@ -192,13 +205,12 @@ test('keeps only the unsigned batch after a successful retry and reports the sig
 
 test('discards the previous Tus URL and can retry again after signing fails', async () => {
   const { uppy, fail, transfers, upload } = await failedUpload()
-  const [file] = uppy.getFiles()
-  uppy.setFileState(file.id, { tus: { uploadUrl: 'https://example.invalid/old' } })
+  expect(uppy.getFiles()[0].tus?.uploadUrl).toBeUndefined()
   fail.file = ''
   sign.mockRejectedValueOnce(new Error('UPLOAD_LIMIT'))
   await upload()
   expect(screen.getByRole('alert').textContent).toContain('reached the upload limit')
-  expect(uppy.getFile(file.id).tus?.uploadUrl).toBeUndefined()
+  expect(uppy.getState().allowNewUpload).toBe(true)
   await upload()
   expect(transfers).toEqual(['A.jpg', 'A.jpg'])
   expect(screen.getByTestId('upload-success').textContent).toContain('1 file successfully added')

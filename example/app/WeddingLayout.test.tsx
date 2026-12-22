@@ -78,10 +78,12 @@ test('contains a failed Dashboard chunk inside the uploader without losing the a
 test('keeps failed uploads discoverable after guests close the uploader to browse', () => {
   const { rerender } = render(<Album />)
   fireEvent.click(screen.getByTestId('open-upload'))
+  expect(screen.getByTestId('uppy-dashboard').hasAttribute('inert')).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Close upload' }))
   rerender(<Album isUploading={false} stage="error" error="UPLOAD_FAILED" />)
 
   fireEvent.click(screen.getByRole('button', { name: 'Upload failed · Retry' }))
+  expect(screen.getByTestId('uppy-dashboard').hasAttribute('inert')).toBe(false)
   const dialog = screen.getByRole('dialog', { name: 'Share your memories' })
   expect(within(dialog).getByRole('alert').textContent).toBe(
     'Your upload could not be completed. Please try again.',
@@ -118,7 +120,7 @@ test('closes only for a new successful upload and permits reopening without anot
   // A completed status from an older batch must not close the current form.
   rerender(<Album stage="complete" />)
   expect(screen.getByRole('dialog')).toBeTruthy()
-  const success = { id: 'batch-1', count: 3 }
+  const success = { assemblyIds: [], count: 3 }
   rerender(<Album stage="complete" isUploading={false} uploadSuccess={success} />)
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByTestId('upload-success').textContent).toContain('3 files successfully added')
@@ -140,6 +142,12 @@ test('changes language in place and saves the preference while preserving an upl
   expect((screen.getByRole('textbox', { name: 'Je naam' }) as HTMLInputElement).value).toBe('Олена')
   expect(screen.getByRole('dialog', { name: 'Deel je herinneringen' })).toBeTruthy()
 })
+
+const finished = {
+  stage: 'complete',
+  isUploading: false,
+  uploadSuccess: { assemblyIds: ['batch-asm'], count: 2 },
+} as const
 
 const ownCards = (
   <div>
@@ -166,23 +174,11 @@ test('brings a finished upload into view for guests who watched it, without movi
   screen.getByTestId('open-upload').focus()
   fireEvent.click(screen.getByTestId('open-upload'))
   // The gallery renders the batch after the upload resolves, as live queries and polling do.
-  rerender(
-    <Album
-      assemblyId="batch-asm"
-      stage="complete"
-      isUploading={false}
-      uploadSuccess={{ id: 'batch-1', count: 2 }}
-    />,
-  )
+  rerender(<Album assemblyId="batch-asm" {...finished} />)
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
   rerender(
-    <Album
-      assemblyId="batch-asm"
-      stage="complete"
-      isUploading={false}
-      uploadSuccess={{ id: 'batch-1', count: 2 }}
-    >
+    <Album assemblyId="batch-asm" {...finished}>
       {ownCards}
     </Album>,
   )
@@ -197,12 +193,7 @@ test('lets guests who kept browsing jump to their upload from the notification',
   fireEvent.click(screen.getByTestId('open-upload'))
   fireEvent.click(screen.getByRole('button', { name: 'Close upload' }))
   rerender(
-    <Album
-      assemblyId="batch-asm"
-      stage="complete"
-      isUploading={false}
-      uploadSuccess={{ id: 'batch-1', count: 2 }}
-    >
+    <Album assemblyId="batch-asm" {...finished}>
       {ownCards}
     </Album>,
   )
@@ -243,11 +234,20 @@ test('explains private media delivery and the legacy-link limit in the hosted al
   expect(notice).toContain('Older public links are not made private retroactively.')
 })
 
-const finished = {
-  stage: 'complete',
-  isUploading: false,
-  uploadSuccess: { id: 'batch-1', count: 2 },
-} as const
+test('can reveal the retry while the last Assembly is still absent from the album', () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  render(
+    <Album
+      {...finished}
+      assemblyId="last"
+      uploadSuccess={{ assemblyIds: ['batch-asm', 'last'], count: 2 }}
+    >
+      {ownCards}
+    </Album>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Show in album' }))
+  expect(document.activeElement?.textContent).toBe('New photo')
+})
 
 test('queues a requested reveal until the new card renders, then focuses it', async () => {
   Element.prototype.scrollIntoView = vi.fn()
@@ -323,7 +323,11 @@ test('lets later notifications expire after a focused one was dismissed', () => 
     // Removing a focused element does not reliably fire blur.
     fireEvent.click(dismiss)
     rerender(
-      <Album assemblyId="batch-asm" {...finished} uploadSuccess={{ id: 'batch-2', count: 1 }} />,
+      <Album
+        assemblyId="batch-asm"
+        {...finished}
+        uploadSuccess={{ assemblyIds: ['batch-asm'], count: 1 }}
+      />,
     )
     act(() => vi.advanceTimersByTime(8000))
     expect(screen.queryByTestId('upload-success')).toBeNull()
