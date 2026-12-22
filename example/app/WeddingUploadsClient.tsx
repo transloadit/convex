@@ -200,6 +200,7 @@ const CloudWeddingUploads = ({
 
   const startUpload = async () => {
     if (!uppy) return
+    setUploadSuccess(null)
     setError(null)
     if (!isValidGuestName(guestName)) {
       setError('NAME_REQUIRED')
@@ -220,15 +221,30 @@ const CloudWeddingUploads = ({
     }
 
     setIsUploading(true)
-    setAssemblyId(null)
-    assemblyOptionsPromise.current = null
-    fileCountRef.current = files.length
     try {
-      const result = await uppy.upload()
-      if (!result || result.failed?.length || !result.successful?.length) {
-        throw new Error('UPLOAD_FAILED')
+      // Convex may have confirmed a save after the browser lost the Assembly status.
+      // Check membership before resetProgress clears it.
+      if (assemblyId && statusOk === ASSEMBLY_STATUS_COMPLETED) {
+        const saved = files.filter((file) => file.transloadit?.assembly === assemblyId)
+        uppy.removeFiles(saved.map((file) => file.id))
       }
-      setUploadSuccess({ id: crypto.randomUUID(), count: result.successful.length })
+
+      const pending = uppy.getFiles()
+      if (pending.length) {
+        // Otherwise Uppy retries errors separately and returns only the new files' result.
+        for (const file of pending) {
+          if (file.error) uppy.setFileState(file.id, { error: null, isPaused: false })
+        }
+        uppy.resetProgress()
+        setAssemblyId(null)
+        assemblyOptionsPromise.current = null
+        fileCountRef.current = pending.length
+        const result = await uppy.upload()
+        if (result?.failed?.length || result?.successful?.length !== pending.length) {
+          throw new Error('UPLOAD_FAILED')
+        }
+      }
+      setUploadSuccess({ id: crypto.randomUUID(), count: files.length })
       setError(null)
       setStage('complete')
       uppy.clear()
