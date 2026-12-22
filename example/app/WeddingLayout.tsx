@@ -125,10 +125,12 @@ const UploadTimeline = ({ stage }: { stage: UploadStage }) => {
   if (stage === 'idle' || stage === 'complete') return null
   const steps = ['creating', 'uploading', 'processing', 'complete'] as const
   return (
-    <div className="timeline" data-testid="upload-timeline" aria-live="polite">
+    <div className="timeline" data-testid="upload-timeline" role="status" aria-atomic="true">
       {steps.map((step) => (
         <div
           key={step}
+          aria-hidden={step !== stage}
+          aria-current={step === stage ? 'step' : undefined}
           className={`timeline-step${stage !== 'error' && stageRank[stage] >= stageRank[step] ? ' active' : ''}${stage === step ? ' current' : ''}`}
         >
           <span className="timeline-dot" />

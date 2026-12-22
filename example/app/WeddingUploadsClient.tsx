@@ -122,6 +122,8 @@ const CloudWeddingUploads = ({
   const [uploadRequested, setUploadRequested] = useState(false)
   const { isAuthenticated, isLoading } = useConvexAuth()
   const seenAssemblies = useRef(new Set<string>())
+  const pendingResults = useRef(new Set<string>())
+  const persisted = useRef(new Set<string>())
   const fileCountRef = useRef(0)
   const createAssemblyOptions = useAction(createWeddingAssemblyOptionsRef)
   const refreshAssembly = useAction(refreshAssemblyRef)
@@ -168,12 +170,27 @@ const CloudWeddingUploads = ({
   const needsPolling =
     !parsedStatus || !isAssemblyTerminal(parsedStatus) || (results ?? []).length === 0
   useEffect(() => {
-    if (!assemblyId || !needsPolling) return
+    // Keep refreshing completed retries when the live status query moves to a new batch.
+    const pending = pendingResults.current
+    if (assemblyId && !needsPolling) pending.delete(assemblyId)
+    const ids = new Set(pending)
+    if (assemblyId && needsPolling) ids.add(assemblyId)
+    if (!ids.size) return
     let active = true
     const controller = pollAssembly({
       intervalMs: 8000,
       refresh: async () => {
-        await refreshAssembly({ assemblyId })
+        await Promise.all(
+          Array.from(ids, async (id) => {
+            const { ok, resultCount } = await refreshAssembly({ assemblyId: id })
+            if (ok === ASSEMBLY_STATUS_COMPLETED && resultCount > 0) {
+              persisted.current.add(id)
+              ids.delete(id)
+              pending.delete(id)
+            }
+          }),
+        )
+        if (!ids.size) controller.stop()
         if (active) setError((current) => (current === 'STATUS_FAILED' ? null : current))
       },
       onError: () => {
@@ -198,7 +215,8 @@ const CloudWeddingUploads = ({
       return
     }
     setStage('creating')
-    if (!uppy.getFiles().length) {
+    const files = uppy.getFiles()
+    if (!files.length) {
       setError('FILES_REQUIRED')
       setStage('error')
       return
@@ -212,29 +230,39 @@ const CloudWeddingUploads = ({
     setIsUploading(true)
     setAssemblyId(null)
 
-    // Core runs retries and new files in separate batches and returns only the last result.
+    // A status request can fail after transfer. Convex may have confirmed it since.
     const completedAssemblies = new Set<string>()
+    const confirmed = new Set(persisted.current)
+    for (const assembly of assemblies ?? []) confirmed.add(assembly.assemblyId)
+    if (assemblyId && statusOk === ASSEMBLY_STATUS_COMPLETED) confirmed.add(assemblyId)
+    const recovered: string[] = []
+    for (const file of files) {
+      const id = file.transloadit?.assembly
+      if (id && confirmed.has(id)) {
+        completedAssemblies.add(id)
+        recovered.push(file.id)
+      }
+    }
+    if (recovered.length) uppy.removeFiles(recovered)
+
+    // Core runs retries and new files in separate batches and returns only the last result.
     const submitted = new Set<string>()
     const startBatch = (_id: string, files: { id: string }[]) => {
       for (const file of files) submitted.add(file.id)
       fileCountRef.current = files.length
-      // Polling follows the new Assembly. Give the completed retry a final refresh as a
-      // fallback for its webhook, without blocking the new files on a status request.
-      for (const assemblyId of completedAssemblies) {
-        void refreshAssembly({ assemblyId }).catch(() => {})
-      }
     }
     // With waitForEncoding enabled, completion arrives before the upload promise settles.
-    const onComplete = (assembly: UppyAssembly) => {
-      if (assembly.assembly_id && assembly.ok === ASSEMBLY_STATUS_COMPLETED && !assembly.error) {
-        completedAssemblies.add(assembly.assembly_id)
+    const onComplete = ({ assembly_id: id, ok, error }: UppyAssembly) => {
+      if (id && ok === ASSEMBLY_STATUS_COMPLETED && !error) {
+        completedAssemblies.add(id)
+        if (!persisted.current.has(id)) pendingResults.current.add(id)
       }
     }
     uppy.on('upload', startBatch)
     uppy.on('transloadit:complete', onComplete)
     let failure: UploadErrorCode | null = null
     try {
-      await uppy.upload()
+      if (uppy.getFiles().length) await uppy.upload()
     } catch (err) {
       failure = getUploadErrorCode(err)
     } finally {
@@ -245,27 +273,29 @@ const CloudWeddingUploads = ({
 
     // A later batch can reject after an earlier one already reached the album.
     const completed: string[] = []
+    const unconfirmed = []
     for (const id of submitted) {
       const file = uppy.getFile(id)
-      if (!file?.progress.uploadComplete || file.error) continue
+      if (!file?.progress.uploadComplete) continue
       if (file.transloadit && !completedAssemblies.has(file.transloadit.assembly)) {
-        // Keep siblings from an abandoned Assembly together in Core's retry batch.
-        uppy.setFileState(id, { error: uppy.i18n('failedToUpload', { file: file.name }) })
-      } else {
+        unconfirmed.push(file)
+      } else if (!file.error) {
         completed.push(id)
       }
     }
-    const partial = !completed.length || completed.length !== submitted.size || !!failure
-    if (completed.length) {
-      uppy.removeFiles(completed)
-      setUploadSuccess({ assemblyIds: [...completedAssemblies], count: completed.length, partial })
-    }
+    if (completed.length) uppy.removeFiles(completed)
+    const count = completed.length + recovered.length
+    const partial = !count || completed.length !== submitted.size || !!failure
+    if (count) setUploadSuccess({ assemblyIds: [...completedAssemblies], count, partial })
     if (partial) {
-      // Drop stale Tus URLs and allow additions again. Core keeps per-file errors for
-      // retry, but Dashboard's status bar also needs the batch error restored.
+      // Reset stale Tus URLs and keep siblings from an abandoned Assembly together for retry.
       uppy.resetProgress()
-      const error = uppy.getFiles().find((file) => file.error)?.error
-      if (error) uppy.setState({ error })
+      for (const file of unconfirmed) {
+        uppy.setFileState(file.id, {
+          transloadit: file.transloadit,
+          error: file.error || uppy.i18n('failedToUpload', { file: file.name }),
+        })
+      }
       setError(failure ?? 'UPLOAD_FAILED')
       setStage('error')
       return

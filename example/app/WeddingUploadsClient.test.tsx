@@ -13,12 +13,13 @@ import WeddingUploadsClient from './WeddingUploadsClient'
 
 const signed = { assemblyOptions: { params: '{"auth":{"key":"test"}}' } }
 const sign = vi.fn(async () => signed)
-const refresh = vi.fn(async () => ({}))
+const refresh = vi.fn(async (_args: { assemblyId: string }) => ({}))
+const completed: { assemblyId: string }[] = []
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true }),
   useAction: (ref: Parameters<typeof getFunctionName>[0]) =>
     getFunctionName(ref) === 'wedding:createWeddingAssemblyOptions' ? sign : refresh,
-  useQuery: () => undefined,
+  useQuery: (_ref: unknown, args: { status?: string }) => (args.status ? completed : undefined),
 }))
 vi.mock('./providers', () => ({ Providers: ({ children }: PropsWithChildren) => children }))
 vi.mock('./AlbumGate', () => ({
@@ -33,6 +34,8 @@ afterEach(() => {
   vi.restoreAllMocks()
   sign.mockReset()
   refresh.mockReset()
+  completed.length = 0
+  vi.useRealTimers()
 })
 
 async function openUploader() {
@@ -63,7 +66,7 @@ async function openUploader() {
     assembly_url: 'https://example.invalid/assembly',
     tus_url: 'https://example.invalid/tus',
   }))
-  const fail = { file: '', encoding: false }
+  const fail = { file: '', encoding: false, status: false }
   const transfers: string[] = []
   uppy.addUploader((ids) => {
     const files = filterFilesToUpload(uppy.getFilesByIds(ids))
@@ -79,6 +82,7 @@ async function openUploader() {
     }
     const assembly = plugin.getAssembly()
     if (!assembly) return
+    if (fail.status) return plugin.assembly?.update()
     if (fail.encoding) {
       uppy.emit('transloadit:assembly-error', assembly, new Error('Encoding failed'))
     } else {
@@ -111,7 +115,8 @@ test('keeps a failed retry when a new file succeeds and retries only the remaini
   await upload()
   expect(transfers).toEqual(['A.jpg', 'A.jpg', 'B.jpg'])
   expect(selected()).toEqual(['A.jpg'])
-  expect(uppy.getObjectOfFilesPerState().isAllErrored).toBe(true)
+  expect(uppy.getFiles()[0].error).toBeTruthy()
+  expect(uppy.getState().error).toBeNull()
   expect(uppy.getObjectOfFilesPerState().isUploadInProgress).toBe(false)
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.getByRole('alert').textContent).toContain('Your upload could not be completed')
@@ -189,6 +194,44 @@ test('retries the transfer after an encoding failure', async () => {
   await upload()
   expect(transfers).toEqual(['A.jpg', 'A.jpg'])
   expect(screen.getByTestId('upload-success').textContent).toContain('1 file successfully added')
+})
+
+test.each(['webhook', 'refresh'])(
+  'skips a transfer confirmed by %s after the client lost Assembly status',
+  async (source) => {
+    const { add, fail, transfers, upload, selected } = await openUploader()
+    const status = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(null, { status: 503 }))
+    fail.status = true
+    if (source === 'refresh')
+      refresh.mockResolvedValue({ ok: 'ASSEMBLY_COMPLETED', resultCount: 1 })
+    add('A.jpg')
+    await upload()
+    expect(status).toHaveBeenCalledOnce()
+    expect(selected()).toEqual(['A.jpg'])
+    if (source === 'webhook') completed.push({ assemblyId: '1' })
+    fail.status = false
+    await upload()
+    expect(transfers).toEqual(['A.jpg'])
+    expect(selected()).toEqual([])
+    expect(screen.getByTestId('upload-success').textContent).toContain('1 file successfully added')
+  },
+)
+
+test('refreshes an earlier completed retry until Convex has persisted the results', async () => {
+  const { add, fail, upload } = await failedUpload()
+  vi.useFakeTimers()
+  let attempts = 0
+  refresh.mockImplementation(async ({ assemblyId }) => {
+    if (assemblyId === '2' && ++attempts === 1) throw new Error('Status unavailable')
+    return { ok: 'ASSEMBLY_COMPLETED', resultCount: 1 }
+  })
+  fail.file = ''
+  add('B.jpg')
+  await upload()
+  await act(() => vi.advanceTimersByTimeAsync(16_000))
+  expect(attempts).toBe(2)
 })
 
 test('keeps only the unsigned batch after a successful retry and reports the signing error', async () => {

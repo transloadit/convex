@@ -79,6 +79,12 @@ test('keeps failed uploads discoverable after guests close the uploader to brows
   const { rerender } = render(<Album />)
   fireEvent.click(screen.getByTestId('open-upload'))
   expect(screen.getByTestId('uppy-dashboard').hasAttribute('inert')).toBe(true)
+  const progress = within(screen.getByRole('status'))
+  expect(progress.getByRole('generic', { current: 'step' }).textContent).toBe(
+    'Uploading your memories',
+  )
+  rerender(<Album stage="processing" />)
+  expect(progress.getByRole('generic', { current: 'step' }).textContent).toBe('Preparing files')
   fireEvent.click(screen.getByRole('button', { name: 'Close upload' }))
   rerender(<Album isUploading={false} stage="error" error="UPLOAD_FAILED" />)
 
