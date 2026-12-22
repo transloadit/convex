@@ -11,7 +11,7 @@ import WeddingUploadsClient from './WeddingUploadsClient'
 
 let uppy: Uppy
 let completed: string | null
-let failure: 'transfer' | 'encoding' | 'status' | undefined
+let failure: 'creation' | 'transfer' | 'encoding' | 'status' | undefined
 const batches: string[][] = []
 
 vi.mock('./providers', () => ({ Providers: ({ children }: { children: ReactNode }) => children }))
@@ -56,6 +56,7 @@ async function openAlbum() {
   uppy = new Uppy({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } })
   // Let Core choose the batches and compute the result. Record files eligible for Tus.
   uppy.addUploader(async (ids) => {
+    if (failure === 'creation') throw new Error(failure)
     const files = filterFilesToUpload(uppy.getFilesByIds(ids))
     batches.push(files.map((file) => file.name))
     const assembly = String(batches.length)
@@ -115,6 +116,17 @@ test.each([true, false])('skips A once Convex confirms it (new B %s)', async (ne
   expect(batches).toEqual(newFile ? [['A'], ['B']] : [['A']])
   expect(success()).toContain(newFile ? '2 files successfully added' : '1 file successfully added')
   expect(uppy.getFiles()).toHaveLength(0)
+})
+
+test('still skips A when a retry failed before creating an Assembly', async () => {
+  const confirmSaved = await openAlbum()
+  await submit('status')
+  await submit('creation')
+  confirmSaved()
+  add('B')
+  await submit()
+  expect(batches).toEqual([['A'], ['B']])
+  expect(success()).toContain('2 files successfully added')
 })
 
 test('dismisses the earlier success on submit even if the new transfer fails', async () => {

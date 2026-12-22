@@ -223,7 +223,7 @@ const CloudWeddingUploads = ({
     setIsUploading(true)
     try {
       // Convex may have confirmed a save after the browser lost the Assembly status.
-      // Check membership before resetProgress clears it.
+      // Completed means every file arrived: API2 waits for the file count set at creation.
       if (assemblyId && statusOk === ASSEMBLY_STATUS_COMPLETED) {
         const saved = files.filter((file) => file.transloadit?.assembly === assemblyId)
         uppy.removeFiles(saved.map((file) => file.id))
@@ -232,10 +232,11 @@ const CloudWeddingUploads = ({
       const pending = uppy.getFiles()
       if (pending.length) {
         // Otherwise Uppy retries errors separately and returns only the new files' result.
-        for (const file of pending) {
-          if (file.error) uppy.setFileState(file.id, { error: null, isPaused: false })
-        }
         uppy.resetProgress()
+        for (const { id, transloadit } of pending) {
+          // Keep the last Assembly until a new one replaces it, in case creation fails.
+          uppy.setFileState(id, { error: null, isPaused: false, transloadit })
+        }
         setAssemblyId(null)
         assemblyOptionsPromise.current = null
         fileCountRef.current = pending.length
@@ -249,6 +250,7 @@ const CloudWeddingUploads = ({
       setStage('complete')
       uppy.clear()
     } catch (err) {
+      setAssemblyId((current) => current ?? assemblyId)
       setError(getUploadErrorCode(err))
       setStage('error')
     } finally {
