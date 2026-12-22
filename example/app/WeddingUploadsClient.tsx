@@ -200,6 +200,7 @@ const CloudWeddingUploads = ({
 
   const startUpload = async () => {
     if (!uppy) return
+    setUploadSuccess(null)
     setError(null)
     if (!isValidGuestName(guestName)) {
       setError('NAME_REQUIRED')
@@ -220,19 +221,37 @@ const CloudWeddingUploads = ({
     }
 
     setIsUploading(true)
-    setAssemblyId(null)
-    assemblyOptionsPromise.current = null
-    fileCountRef.current = files.length
     try {
-      const result = await uppy.upload()
-      if (!result || result.failed?.length || !result.successful?.length) {
-        throw new Error('UPLOAD_FAILED')
+      // Convex may have confirmed a save after the browser lost the Assembly status.
+      // Completed means every file arrived: API2 waits for the file count set at creation.
+      if (assemblyId && statusOk === ASSEMBLY_STATUS_COMPLETED) {
+        const saved = files.filter((file) => file.transloadit?.assembly === assemblyId)
+        uppy.removeFiles(saved.map((file) => file.id))
       }
-      setUploadSuccess({ id: crypto.randomUUID(), count: result.successful.length })
+
+      const pending = uppy.getFiles()
+      if (pending.length) {
+        // Otherwise Uppy retries errors separately and returns only the new files' result.
+        uppy.resetProgress()
+        for (const { id, transloadit } of pending) {
+          // Keep the last Assembly until a new one replaces it, in case creation fails.
+          uppy.setFileState(id, { error: null, isPaused: false, transloadit })
+        }
+        setAssemblyId(null)
+        assemblyOptionsPromise.current = null
+        fileCountRef.current = pending.length
+        const result = await uppy.upload()
+        if (result?.failed?.length || result?.successful?.length !== pending.length) {
+          throw new Error('UPLOAD_FAILED')
+        }
+      }
+      setUploadSuccess({ id: crypto.randomUUID(), count: files.length })
       setError(null)
       setStage('complete')
       uppy.clear()
     } catch (err) {
+      const unreplaced = uppy.getFiles().some((file) => file.transloadit?.assembly === assemblyId)
+      if (unreplaced) setAssemblyId(assemblyId)
       setError(getUploadErrorCode(err))
       setStage('error')
     } finally {

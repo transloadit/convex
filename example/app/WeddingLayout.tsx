@@ -199,7 +199,10 @@ export const WeddingLayout = ({
     assemblyIdRef.current = assemblyId
   })
   useEffect(() => {
-    if (!uploadSuccess) return
+    if (!uploadSuccess) {
+      setVisibleSuccess(null)
+      return
+    }
     const batch = assemblyIdRef.current
     // Guests who watched the upload see the result; guests who kept browsing keep their place.
     if (uploadOpenRef.current && batch) setPendingReveal({ assemblyId: batch, focus: false })
