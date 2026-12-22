@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ComponentProps } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { AlbumIntlProvider } from '../i18n/AlbumIntlProvider'
+import './test-dialog'
 import { WeddingLayout } from './WeddingLayout'
 
 const dashboard = vi.hoisted(() => ({ failed: false }))
@@ -12,14 +13,6 @@ vi.mock('next/dynamic', () => ({
     return null
   },
 }))
-
-// JSDOM does not implement the browser's modal/top-layer behavior.
-HTMLDialogElement.prototype.showModal = function () {
-  this.open = true
-}
-HTMLDialogElement.prototype.close = function () {
-  this.open = false
-}
 
 afterEach(() => {
   cleanup()

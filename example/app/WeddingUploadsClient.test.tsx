@@ -1,15 +1,22 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import Uppy from '@uppy/core'
+import { filterFilesToUpload } from '@uppy/core/utils'
+import { Assembly } from '@uppy/transloadit'
+import { getFunctionName } from 'convex/server'
 import type { ComponentProps, PropsWithChildren } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { AlbumIntlProvider } from '../i18n/AlbumIntlProvider'
 import type { CloudAlbumGate } from './AlbumGate'
+import './test-dialog'
+import type { WeddingUppy } from './useWeddingUppy'
 import WeddingUploadsClient from './WeddingUploadsClient'
 
+const signed = { assemblyOptions: { params: '{"auth":{"key":"test"}}' } }
+const sign = vi.fn(async () => signed)
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true }),
-  useAction: () => vi.fn(),
+  useAction: (ref: Parameters<typeof getFunctionName>[0]) =>
+    getFunctionName(ref) === 'wedding:createWeddingAssemblyOptions' ? sign : vi.fn(),
   useQuery: () => undefined,
 }))
 vi.mock('./providers', () => ({ Providers: ({ children }: PropsWithChildren) => children }))
@@ -19,31 +26,14 @@ vi.mock('./AlbumGate', () => ({
 }))
 vi.mock('./StorageGallery', () => ({ StorageGallery: () => null }))
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
-vi.mock('./createWeddingUppy', () => ({ createWeddingUppy: () => ({ uppy, locales: {} }) }))
 
-HTMLDialogElement.prototype.showModal = function () {
-  this.open = true
-}
-HTMLDialogElement.prototype.close = function () {
-  this.open = false
-}
-afterEach(cleanup)
-
-let uppy: Uppy
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  sign.mockReset()
+})
 
 async function openUploader() {
-  uppy = new Uppy({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } })
-  const transfers: string[] = []
-  const failures = new Set<string>()
-  uppy.addUploader((ids) => {
-    const files = uppy.getFilesByIds(ids)
-    uppy.emit('upload-start', files)
-    for (const file of files) {
-      transfers.push(file.name)
-      if (failures.has(file.name)) uppy.emit('upload-error', file, new Error('Transfer failed'))
-      else uppy.emit('upload-success', file, { status: 200 })
-    }
-  })
   render(
     <AlbumIntlProvider initialLocale="en">
       <WeddingUploadsClient convexUrl="https://example.invalid" />
@@ -54,30 +44,74 @@ async function openUploader() {
   fireEvent.click(opener)
   const submit = screen.getByTestId('start-upload')
   await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
-  return { failures, transfers, opener, submit }
+
+  // Keep the real Core and Transloadit lifecycle. Stub Assembly I/O and replace Tus transfers.
+  const uppy = (window as { __uppy?: WeddingUppy }).__uppy
+  const plugin = uppy?.getPlugin('Transloadit')
+  const tus = uppy?.getPlugin('Tus')
+  if (!uppy || !plugin || !tus) throw new Error('Uploader not initialized')
+  uppy.removePlugin(tus)
+  uppy.setOptions({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } })
+  vi.spyOn(Assembly.prototype, 'connect').mockImplementation(() => {})
+  vi.spyOn(plugin.client, 'submitError').mockResolvedValue({ error: 'ASSEMBLY_CRASHED' })
+  let batch = 0
+  vi.spyOn(plugin.client, 'createAssembly').mockImplementation(async () => ({
+    ok: 'ASSEMBLY_UPLOADING' as const,
+    assembly_id: String(++batch),
+    assembly_url: 'https://example.invalid/assembly',
+    tus_url: 'https://example.invalid/tus',
+  }))
+  const fail = { file: '', encoding: false }
+  const transfers: string[] = []
+  uppy.addUploader((ids) => {
+    const files = filterFilesToUpload(uppy.getFilesByIds(ids))
+    uppy.emit('upload-start', files)
+    for (const file of files) {
+      transfers.push(file.name)
+      if (fail.file === file.name) uppy.emit('upload-error', file, new Error('Transfer failed'))
+      else uppy.emit('upload-success', file, { status: 200 })
+    }
+    const assembly = plugin.getAssembly()
+    if (!assembly) return
+    if (fail.encoding) {
+      uppy.emit('transloadit:assembly-error', assembly, new Error('Encoding failed'))
+    } else {
+      uppy.emit('transloadit:complete', {
+        assembly_id: assembly.assembly_id,
+        ok: 'ASSEMBLY_COMPLETED',
+      })
+    }
+  })
+  const add = (name: string) => uppy.addFile({ name, type: 'image/jpeg', data: new Blob([name]) })
+  const upload = () => act(async () => fireEvent.click(submit))
+  const selected = () => uppy.getFiles().map((file) => file.name)
+  return { uppy, add, upload, selected, fail, transfers, opener, submit }
 }
 
-const add = (name: string) => uppy.addFile({ name, type: 'image/jpeg', data: new Blob([name]) })
+async function failedUpload() {
+  const uploader = await openUploader()
+  uploader.fail.file = 'A.jpg'
+  uploader.add('A.jpg')
+  await uploader.upload()
+  expect(screen.getByRole('alert')).toBeTruthy()
+  return uploader
+}
 
 test('keeps a failed retry when a new file succeeds and retries only the remaining file', async () => {
-  const { failures, transfers, opener, submit } = await openUploader()
-  failures.add('A.jpg')
-  const a = add('A.jpg')
-  await act(async () => fireEvent.click(submit))
-  expect(screen.getByRole('alert')).toBeTruthy()
+  const { uppy, add, fail, transfers, opener, upload, selected } = await failedUpload()
 
   add('B.jpg')
-  await act(async () => fireEvent.click(submit))
+  await upload()
   expect(transfers).toEqual(['A.jpg', 'A.jpg', 'B.jpg'])
-  expect(uppy.getFiles().map((file) => file.id)).toEqual([a])
+  expect(selected()).toEqual(['A.jpg'])
   expect(uppy.getObjectOfFilesPerState().isAllErrored).toBe(true)
   expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.getByRole('alert')).toBeTruthy()
   expect(screen.queryByTestId('upload-success')).toBeNull()
   expect(screen.getByDisplayValue('Alex')).toBeTruthy()
 
-  failures.clear()
-  await act(async () => fireEvent.click(submit))
+  fail.file = ''
+  await upload()
   expect(transfers).toEqual(['A.jpg', 'A.jpg', 'B.jpg', 'A.jpg'])
   expect(screen.getByTestId('upload-success').textContent).toContain('1 file successfully added')
   expect(uppy.getFiles()).toHaveLength(0)
@@ -86,30 +120,65 @@ test('keeps a failed retry when a new file succeeds and retries only the remaini
 })
 
 test('counts both successful transfers and leaves files added during completion selected', async () => {
-  const { failures, submit } = await openUploader()
-  failures.add('A.jpg')
-  add('A.jpg')
-  await act(async () => fireEvent.click(submit))
+  const { uppy, add, fail, upload, selected } = await failedUpload()
 
-  failures.clear()
+  fail.file = ''
   add('B.jpg')
   uppy.once('complete', () => add('C.jpg'))
-  await act(async () => fireEvent.click(submit))
+  await upload()
   expect(screen.getByTestId('upload-success').textContent).toContain('2 files successfully added')
-  expect(uppy.getFiles().map((file) => file.name)).toEqual(['C.jpg'])
+  expect(selected()).toEqual(['C.jpg'])
+  expect(sign.mock.calls).toEqual(Array(3).fill([{ guestName: 'Alex', fileCount: 1 }]))
 })
 
 test('dismisses the previous success as soon as a new submission starts, even if it fails', async () => {
-  const { failures, opener, submit } = await openUploader()
+  const { add, fail, opener, upload, submit } = await openUploader()
   add('A.jpg')
-  await act(async () => fireEvent.click(submit))
+  await upload()
   fireEvent.click(opener)
   expect(screen.getByTestId('upload-success')).toBeTruthy()
 
-  failures.add('B.jpg')
+  fail.file = 'B.jpg'
   add('B.jpg')
   fireEvent.click(submit)
   expect(screen.queryByTestId('upload-success')).toBeNull()
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.queryByTestId('upload-success')).toBeNull()
+})
+
+test('keeps every file from an abandoned Assembly, including finished transfers', async () => {
+  const { add, fail, selected, transfers, upload } = await openUploader()
+  fail.file = 'B.jpg'
+  add('A.jpg')
+  add('B.jpg')
+  await upload()
+  expect(selected()).toEqual(['A.jpg', 'B.jpg'])
+  fail.file = ''
+  await upload()
+  expect(transfers).toEqual(['A.jpg', 'B.jpg', 'B.jpg', 'A.jpg'])
+  expect(screen.getByTestId('upload-success').textContent).toContain('2 files successfully added')
+})
+
+test('retries the transfer after an encoding failure', async () => {
+  const { add, fail, transfers, upload } = await openUploader()
+  fail.encoding = true
+  add('A.jpg')
+  await upload()
+  expect(screen.getByRole('alert')).toBeTruthy()
+  fail.encoding = false
+  await upload()
+  expect(transfers).toEqual(['A.jpg', 'A.jpg'])
+  expect(screen.getByTestId('upload-success').textContent).toContain('1 file successfully added')
+})
+
+test('keeps only the unsigned batch after a successful retry and reports the signing error', async () => {
+  const { add, fail, selected, upload } = await failedUpload()
+  fail.file = ''
+  add('B.jpg')
+  sign.mockResolvedValueOnce(signed).mockRejectedValueOnce(new Error('UPLOAD_LIMIT'))
+  await upload()
+  expect(screen.getByRole('alert').textContent).toContain('reached the upload limit')
+  expect(selected()).toEqual(['B.jpg'])
+  await upload()
+  expect(screen.getByTestId('upload-success').textContent).toContain('1 file successfully added')
 })

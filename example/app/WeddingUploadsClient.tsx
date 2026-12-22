@@ -1,5 +1,6 @@
 'use client'
 
+import type { AssemblyResponse as UppyAssembly } from '@uppy/transloadit'
 import { useAction, useConvexAuth, useQuery } from 'convex/react'
 import { makeFunctionReference } from 'convex/server'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -33,7 +34,7 @@ type WeddingAssemblyOptionsResponse = {
 
 const useUploadToasts = (
   assemblies: AssemblyResponse[] | undefined,
-  ownAssemblyId: string | null,
+  ownAssemblyIds: Set<string>,
 ) => {
   const [toasts, setToasts] = useState<Toast[]>([])
   const seen = useRef<Set<string>>(new Set())
@@ -65,7 +66,7 @@ const useUploadToasts = (
       if (seen.current.has(id)) return
       seen.current.add(id)
 
-      if (assembly.assemblyId === ownAssemblyId) return
+      if (assembly.assemblyId && ownAssemblyIds.has(assembly.assemblyId)) return
       const fields = assembly.fields ?? {}
       const guestName = getGuestName(fields.guestName)
       const fileCount = typeof fields.fileCount === 'number' ? fields.fileCount : undefined
@@ -76,7 +77,7 @@ const useUploadToasts = (
       }, 6000)
       timers.current.set(id, timer)
     })
-  }, [assemblies, ownAssemblyId])
+  }, [assemblies, ownAssemblyIds])
 
   return toasts
 }
@@ -128,7 +129,7 @@ const CloudWeddingUploads = ({
   const [isUploading, setIsUploading] = useState(false)
   const [uploadRequested, setUploadRequested] = useState(false)
   const { isAuthenticated, isLoading } = useConvexAuth()
-  const assemblyOptionsPromise = useRef<Promise<WeddingAssemblyOptionsResponse> | null>(null)
+  const ownAssemblyIds = useRef(new Set<string>())
   const fileCountRef = useRef(0)
   const createAssemblyOptions = useAction(createWeddingAssemblyOptionsRef)
   const refreshAssembly = useAction(refreshAssemblyRef)
@@ -136,17 +137,10 @@ const CloudWeddingUploads = ({
     if (!isAuthenticated) {
       throw new Error('AUTH_REQUIRED')
     }
-    if (assemblyOptionsPromise.current) {
-      const cached = await assemblyOptionsPromise.current
-      return cached.assemblyOptions
-    }
-    const fileCount = Math.max(1, fileCountRef.current || 1)
-    const promise = createAssemblyOptions({
-      fileCount,
+    const resolved = await createAssemblyOptions({
+      fileCount: fileCountRef.current,
       guestName: guestName.trim(),
-    }) as Promise<WeddingAssemblyOptionsResponse>
-    assemblyOptionsPromise.current = promise
-    const resolved = await promise
+    })
     setAssemblyParams(resolved.params ?? null)
     return resolved.assemblyOptions
   }, [createAssemblyOptions, guestName, isAuthenticated])
@@ -157,7 +151,7 @@ const CloudWeddingUploads = ({
     status: ASSEMBLY_STATUS_COMPLETED,
     limit: 12,
   })
-  const toasts = useUploadToasts(assemblies ?? undefined, assemblyId)
+  const toasts = useUploadToasts(assemblies, ownAssemblyIds.current)
 
   const parsedStatus = useMemo(() => {
     const candidate =
@@ -165,7 +159,11 @@ const CloudWeddingUploads = ({
     return parseAssemblyStatus(candidate)
   }, [status])
 
-  useAssemblyEvents(uppy, setAssemblyId, setStage)
+  const trackAssembly = useCallback((id: string) => {
+    ownAssemblyIds.current.add(id)
+    setAssemblyId(id)
+  }, [])
+  useAssemblyEvents(uppy, trackAssembly, setStage)
 
   useEffect(() => {
     const nextStage = getAssemblyStage(parsedStatus)
@@ -199,7 +197,7 @@ const CloudWeddingUploads = ({
   const statusOk = parsedStatus && typeof parsedStatus.ok === 'string' ? parsedStatus.ok : 'pending'
 
   const startUpload = async () => {
-    if (!uppy) return
+    if (!uppy || isUploading) return
     setError(null)
     if (!isValidGuestName(guestName)) {
       setError('NAME_REQUIRED')
@@ -207,7 +205,7 @@ const CloudWeddingUploads = ({
       return
     }
     setStage('creating')
-    const submitted = uppy.getFiles().map((file) => file.id)
+    const submitted = uppy.getFiles()
     if (!submitted.length) {
       setError('FILES_REQUIRED')
       setStage('error')
@@ -221,31 +219,55 @@ const CloudWeddingUploads = ({
 
     setIsUploading(true)
     setAssemblyId(null)
-    assemblyOptionsPromise.current = null
-    fileCountRef.current = submitted.length
-    try {
-      await uppy.upload()
-      // Uppy retries failed files first and can return a result for just the new files.
-      const completed = submitted.filter((id) => {
-        const file = uppy.getFile(id)
-        return file?.progress.uploadComplete && !file.error
-      })
-      if (completed.length) uppy.removeFiles(completed)
-      if (completed.length !== submitted.length) {
-        // Starting the new files clears the error used by Dashboard's status bar.
-        const error = uppy.getFiles().find((file) => file.error)?.error
-        if (error && !uppy.getState().error) uppy.setState({ error })
-        throw new Error('UPLOAD_FAILED')
+
+    // Core runs retries and new files in separate batches and returns only the last result.
+    let uploadId = ''
+    const startBatch = (id: string, files: unknown[]) => {
+      uploadId = id
+      fileCountRef.current = files.length
+    }
+    const completedAssemblies = new Set<string>()
+    const onComplete = (assembly: UppyAssembly) => {
+      if (assembly.assembly_id && assembly.ok === ASSEMBLY_STATUS_COMPLETED && !assembly.error) {
+        completedAssemblies.add(assembly.assembly_id)
       }
-      setUploadSuccess({ id: crypto.randomUUID(), count: completed.length })
-      setError(null)
-      setStage('complete')
+    }
+    uppy.on('upload', startBatch)
+    uppy.on('transloadit:complete', onComplete)
+    let failure: UploadErrorCode | null = null
+    try {
+      // Tus skips finished transfers, even when their Assembly failed or was abandoned.
+      if (submitted.some((file) => file.progress.uploadComplete)) uppy.resetProgress()
+      await uppy.upload()
     } catch (err) {
-      setError(getUploadErrorCode(err))
-      setStage('error')
+      failure = getUploadErrorCode(err)
     } finally {
+      uppy.off('upload', startBatch)
+      uppy.off('transloadit:complete', onComplete)
       setIsUploading(false)
     }
+
+    // A later batch can reject after an earlier one already reached the album.
+    const completed = submitted.filter(({ id }) => {
+      const file = uppy.getFile(id)
+      return (
+        file?.progress.uploadComplete &&
+        !file.error &&
+        (!file.transloadit || completedAssemblies.has(file.transloadit.assembly))
+      )
+    })
+    if (completed.length) uppy.removeFiles(completed.map((file) => file.id))
+    if (failure || completed.length !== submitted.length) {
+      // Starting the new files clears the error used by Dashboard's status bar.
+      const error = uppy.getFiles().find((file) => file.error)?.error
+      if (error && !uppy.getState().error) uppy.setState({ error })
+      setError(failure ?? 'UPLOAD_FAILED')
+      setStage('error')
+      return
+    }
+    setUploadSuccess({ id: uploadId, count: completed.length })
+    setError(null)
+    setStage('complete')
   }
 
   return (
