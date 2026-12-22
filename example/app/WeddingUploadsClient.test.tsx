@@ -11,6 +11,7 @@ import WeddingUploadsClient from './WeddingUploadsClient'
 
 let uppy: Uppy
 let completed: string | null
+let watched: string | undefined
 let failure: 'creation' | 'transfer' | 'encoding' | 'status' | undefined
 const batches: string[][] = []
 
@@ -25,10 +26,11 @@ vi.mock('./createWeddingUppy', () => ({ createWeddingUppy: () => ({ uppy, locale
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true }),
   useAction: () => vi.fn(),
-  useQuery: (ref: Parameters<typeof getFunctionName>[0], args: { assemblyId?: string }) =>
-    getFunctionName(ref) === 'transloadit:getAssemblyStatus' && args.assemblyId === completed
-      ? { raw: { ok: 'ASSEMBLY_COMPLETED' } }
-      : undefined,
+  useQuery: (ref: Parameters<typeof getFunctionName>[0], args: { assemblyId?: string }) => {
+    if (getFunctionName(ref) !== 'transloadit:getAssemblyStatus') return
+    watched = args.assemblyId
+    return watched && watched === completed ? { raw: { ok: 'ASSEMBLY_COMPLETED' } } : undefined
+  },
 }))
 
 const add = (name: string) => uppy.addFile({ name, type: 'image/jpeg', data: new Blob([name]) })
@@ -74,6 +76,8 @@ async function openAlbum() {
   await waitFor(() =>
     expect(screen.getByTestId('start-upload').hasAttribute('disabled')).toBe(false),
   )
+  // The button can enable just before the effect that subscribes to Assembly events runs.
+  await act(async () => {})
   add('A')
   return () => {
     completed = '1'
@@ -127,6 +131,16 @@ test('still skips A when a retry failed before creating an Assembly', async () =
   await submit()
   expect(batches).toEqual([['A'], ['B']])
   expect(success()).toContain('2 files successfully added')
+})
+
+test('stops watching a finished Assembly when the next one cannot be created', async () => {
+  await openAlbum()
+  await submit()
+  expect(watched).toBe('1')
+  fireEvent.click(screen.getByTestId('open-upload'))
+  add('B')
+  await submit('creation')
+  expect(watched).toBeUndefined()
 })
 
 test('dismisses the earlier success on submit even if the new transfer fails', async () => {

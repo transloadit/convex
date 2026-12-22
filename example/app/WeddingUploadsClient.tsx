@@ -250,7 +250,8 @@ const CloudWeddingUploads = ({
       setStage('complete')
       uppy.clear()
     } catch (err) {
-      setAssemblyId((current) => current ?? assemblyId)
+      const unreplaced = uppy.getFiles().some((file) => file.transloadit?.assembly === assemblyId)
+      if (unreplaced) setAssemblyId(assemblyId)
       setError(getUploadErrorCode(err))
       setStage('error')
     } finally {
