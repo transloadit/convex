@@ -13,10 +13,11 @@ import WeddingUploadsClient from './WeddingUploadsClient'
 
 const signed = { assemblyOptions: { params: '{"auth":{"key":"test"}}' } }
 const sign = vi.fn(async () => signed)
+const refresh = vi.fn(async () => ({}))
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true }),
   useAction: (ref: Parameters<typeof getFunctionName>[0]) =>
-    getFunctionName(ref) === 'wedding:createWeddingAssemblyOptions' ? sign : vi.fn(),
+    getFunctionName(ref) === 'wedding:createWeddingAssemblyOptions' ? sign : refresh,
   useQuery: () => undefined,
 }))
 vi.mock('./providers', () => ({ Providers: ({ children }: PropsWithChildren) => children }))
@@ -31,6 +32,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   sign.mockReset()
+  refresh.mockReset()
 })
 
 async function openUploader() {
@@ -101,12 +103,14 @@ test('keeps a failed retry when a new file succeeds and retries only the remaini
   const { uppy, add, fail, transfers, opener, upload, selected } = await failedUpload()
 
   add('B.jpg')
+  refresh.mockRejectedValueOnce(new Error('Status unavailable'))
   await upload()
   expect(transfers).toEqual(['A.jpg', 'A.jpg', 'B.jpg'])
   expect(selected()).toEqual(['A.jpg'])
   expect(uppy.getObjectOfFilesPerState().isAllErrored).toBe(true)
   expect(screen.getByRole('dialog')).toBeTruthy()
-  expect(screen.getByRole('alert')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toContain('Your upload could not be completed')
+  expect(screen.getByRole('alert').textContent).toContain('1 file successfully added')
   expect(screen.queryByTestId('upload-success')).toBeNull()
   expect(screen.getByDisplayValue('Alex')).toBeTruthy()
 
@@ -129,6 +133,8 @@ test('counts both successful transfers and leaves files added during completion 
   expect(screen.getByTestId('upload-success').textContent).toContain('2 files successfully added')
   expect(selected()).toEqual(['C.jpg'])
   expect(sign.mock.calls).toEqual(Array(3).fill([{ guestName: 'Alex', fileCount: 1 }]))
+  expect(refresh).toHaveBeenCalledWith({ assemblyId: '2' })
+  expect(refresh).toHaveBeenCalledWith({ assemblyId: '3' })
 })
 
 test('dismisses the previous success as soon as a new submission starts, even if it fails', async () => {
@@ -155,7 +161,8 @@ test('keeps every file from an abandoned Assembly, including finished transfers'
   expect(selected()).toEqual(['A.jpg', 'B.jpg'])
   fail.file = ''
   await upload()
-  expect(transfers).toEqual(['A.jpg', 'B.jpg', 'B.jpg', 'A.jpg'])
+  expect(sign).toHaveBeenCalledTimes(2)
+  expect(transfers).toEqual(['A.jpg', 'B.jpg', 'A.jpg', 'B.jpg'])
   expect(screen.getByTestId('upload-success').textContent).toContain('2 files successfully added')
 })
 
@@ -180,5 +187,19 @@ test('keeps only the unsigned batch after a successful retry and reports the sig
   expect(screen.getByRole('alert').textContent).toContain('reached the upload limit')
   expect(selected()).toEqual(['B.jpg'])
   await upload()
+  expect(screen.getByTestId('upload-success').textContent).toContain('1 file successfully added')
+})
+
+test('discards the previous Tus URL and can retry again after signing fails', async () => {
+  const { uppy, fail, transfers, upload } = await failedUpload()
+  const [file] = uppy.getFiles()
+  uppy.setFileState(file.id, { tus: { uploadUrl: 'https://example.invalid/old' } })
+  fail.file = ''
+  sign.mockRejectedValueOnce(new Error('UPLOAD_LIMIT'))
+  await upload()
+  expect(screen.getByRole('alert').textContent).toContain('reached the upload limit')
+  expect(uppy.getFile(file.id).tus?.uploadUrl).toBeUndefined()
+  await upload()
+  expect(transfers).toEqual(['A.jpg', 'A.jpg'])
   expect(screen.getByTestId('upload-success').textContent).toContain('1 file successfully added')
 })

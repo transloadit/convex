@@ -46,7 +46,7 @@ class UploaderBoundary extends Component<
 }
 
 export type Toast = { id: string; guestName?: string; fileCount?: number }
-export type UploadSuccess = { id: string; count: number }
+export type UploadSuccess = { id: string; count: number; partial?: boolean }
 
 // Live queries and polling can render a batch shortly after its upload resolves.
 const revealWaitMs = 15_000
@@ -199,7 +199,7 @@ export const WeddingLayout = ({
     assemblyIdRef.current = assemblyId
   })
   useEffect(() => {
-    if (!uploadSuccess) return
+    if (!uploadSuccess || uploadSuccess.partial) return
     const batch = assemblyIdRef.current
     // Guests who watched the upload see the result; guests who kept browsing keep their place.
     if (uploadOpenRef.current && batch) setPendingReveal({ assemblyId: batch, focus: false })
@@ -505,6 +505,7 @@ export const WeddingLayout = ({
         {error && (
           <p className="status upload-error" data-testid="upload-error" role="alert">
             {t(`errors.${error}`)}
+            {uploadSuccess?.partial && ` ${t('upload.success', { count: uploadSuccess.count })}`}
           </p>
         )}
         {(assemblyId || payloadText) && (

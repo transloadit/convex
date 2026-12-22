@@ -3,7 +3,7 @@
 import type { AssemblyResponse as UppyAssembly } from '@uppy/transloadit'
 import { useAction, useConvexAuth, useQuery } from 'convex/react'
 import { makeFunctionReference } from 'convex/server'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getGuestName, isValidGuestName } from '../lib/guest-name'
 import {
   ASSEMBLY_STATUS_COMPLETED,
@@ -34,10 +34,9 @@ type WeddingAssemblyOptionsResponse = {
 
 const useUploadToasts = (
   assemblies: AssemblyResponse[] | undefined,
-  ownAssemblyIds: Set<string>,
+  seen: RefObject<Set<string>>,
 ) => {
   const [toasts, setToasts] = useState<Toast[]>([])
-  const seen = useRef<Set<string>>(new Set())
   const initialized = useRef(false)
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
 
@@ -52,21 +51,14 @@ const useUploadToasts = (
 
   useEffect(() => {
     if (!assemblies) return
-    if (!initialized.current) {
-      assemblies.forEach((assembly) => {
-        const id = assembly._id ?? assembly.assemblyId ?? `${assembly.createdAt ?? 0}`
-        seen.current.add(id)
-      })
-      initialized.current = true
-      return
-    }
+    const announce = initialized.current
+    initialized.current = true
     const next = [...assemblies].reverse()
     next.forEach((assembly) => {
-      const id = assembly._id ?? assembly.assemblyId ?? `${assembly.createdAt ?? 0}`
+      const id = assembly.assemblyId
       if (seen.current.has(id)) return
       seen.current.add(id)
-
-      if (assembly.assemblyId && ownAssemblyIds.has(assembly.assemblyId)) return
+      if (!announce) return
       const fields = assembly.fields ?? {}
       const guestName = getGuestName(fields.guestName)
       const fileCount = typeof fields.fileCount === 'number' ? fields.fileCount : undefined
@@ -77,7 +69,7 @@ const useUploadToasts = (
       }, 6000)
       timers.current.set(id, timer)
     })
-  }, [assemblies, ownAssemblyIds])
+  }, [assemblies, seen])
 
   return toasts
 }
@@ -129,7 +121,7 @@ const CloudWeddingUploads = ({
   const [isUploading, setIsUploading] = useState(false)
   const [uploadRequested, setUploadRequested] = useState(false)
   const { isAuthenticated, isLoading } = useConvexAuth()
-  const ownAssemblyIds = useRef(new Set<string>())
+  const seenAssemblies = useRef(new Set<string>())
   const fileCountRef = useRef(0)
   const createAssemblyOptions = useAction(createWeddingAssemblyOptionsRef)
   const refreshAssembly = useAction(refreshAssemblyRef)
@@ -151,7 +143,7 @@ const CloudWeddingUploads = ({
     status: ASSEMBLY_STATUS_COMPLETED,
     limit: 12,
   })
-  const toasts = useUploadToasts(assemblies, ownAssemblyIds.current)
+  const toasts = useUploadToasts(assemblies, seenAssemblies)
 
   const parsedStatus = useMemo(() => {
     const candidate =
@@ -160,7 +152,7 @@ const CloudWeddingUploads = ({
   }, [status])
 
   const trackAssembly = useCallback((id: string) => {
-    ownAssemblyIds.current.add(id)
+    seenAssemblies.current.add(id)
     setAssemblyId(id)
   }, [])
   useAssemblyEvents(uppy, trackAssembly, setStage)
@@ -185,7 +177,7 @@ const CloudWeddingUploads = ({
         if (active) setError((current) => (current === 'STATUS_FAILED' ? null : current))
       },
       onError: () => {
-        if (active) setError('STATUS_FAILED')
+        if (active) setError((current) => current ?? 'STATUS_FAILED')
       },
     })
     return () => {
@@ -199,6 +191,7 @@ const CloudWeddingUploads = ({
   const startUpload = async () => {
     if (!uppy || isUploading) return
     setError(null)
+    setUploadSuccess(null)
     if (!isValidGuestName(guestName)) {
       setError('NAME_REQUIRED')
       setStage('error')
@@ -221,12 +214,17 @@ const CloudWeddingUploads = ({
     setAssemblyId(null)
 
     // Core runs retries and new files in separate batches and returns only the last result.
+    const completedAssemblies = new Set<string>()
     let uploadId = ''
     const startBatch = (id: string, files: unknown[]) => {
       uploadId = id
       fileCountRef.current = files.length
+      // Polling follows the new Assembly. Give the completed retry a final refresh as a
+      // fallback for its webhook, without blocking the new files on a status request.
+      for (const assemblyId of completedAssemblies) {
+        void refreshAssembly({ assemblyId }).catch(() => {})
+      }
     }
-    const completedAssemblies = new Set<string>()
     const onComplete = (assembly: UppyAssembly) => {
       if (assembly.assembly_id && assembly.ok === ASSEMBLY_STATUS_COMPLETED && !assembly.error) {
         completedAssemblies.add(assembly.assembly_id)
@@ -236,8 +234,9 @@ const CloudWeddingUploads = ({
     uppy.on('transloadit:complete', onComplete)
     let failure: UploadErrorCode | null = null
     try {
-      // Tus skips finished transfers, even when their Assembly failed or was abandoned.
-      if (submitted.some((file) => file.progress.uploadComplete)) uppy.resetProgress()
+      // A fresh Assembly needs fresh transfers, including after a rejected retry.
+      // resetProgress drops stale Tus URLs and keeps the file errors Core uses for retry.
+      uppy.resetProgress()
       await uppy.upload()
     } catch (err) {
       failure = getUploadErrorCode(err)
@@ -248,16 +247,23 @@ const CloudWeddingUploads = ({
     }
 
     // A later batch can reject after an earlier one already reached the album.
-    const completed = submitted.filter(({ id }) => {
+    const completed: string[] = []
+    for (const { id } of submitted) {
       const file = uppy.getFile(id)
-      return (
-        file?.progress.uploadComplete &&
-        !file.error &&
-        (!file.transloadit || completedAssemblies.has(file.transloadit.assembly))
-      )
-    })
-    if (completed.length) uppy.removeFiles(completed.map((file) => file.id))
-    if (failure || completed.length !== submitted.length) {
+      if (!file?.progress.uploadComplete || file.error) continue
+      if (file.transloadit && !completedAssemblies.has(file.transloadit.assembly)) {
+        // Keep siblings from an abandoned Assembly together in Core's retry batch.
+        uppy.setFileState(id, { error: uppy.i18n('failedToUpload', { file: file.name }) })
+      } else {
+        completed.push(id)
+      }
+    }
+    const partial = completed.length !== submitted.length || !!failure
+    if (completed.length) {
+      uppy.removeFiles(completed)
+      setUploadSuccess({ id: uploadId, count: completed.length, partial })
+    }
+    if (partial) {
       // Starting the new files clears the error used by Dashboard's status bar.
       const error = uppy.getFiles().find((file) => file.error)?.error
       if (error && !uppy.getState().error) uppy.setState({ error })
@@ -265,7 +271,6 @@ const CloudWeddingUploads = ({
       setStage('error')
       return
     }
-    setUploadSuccess({ id: uploadId, count: completed.length })
     setError(null)
     setStage('complete')
   }
