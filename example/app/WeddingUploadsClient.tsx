@@ -207,8 +207,8 @@ const CloudWeddingUploads = ({
       return
     }
     setStage('creating')
-    const files = uppy.getFiles()
-    if (!files.length) {
+    const submitted = uppy.getFiles().map((file) => file.id)
+    if (!submitted.length) {
       setError('FILES_REQUIRED')
       setStage('error')
       return
@@ -222,16 +222,24 @@ const CloudWeddingUploads = ({
     setIsUploading(true)
     setAssemblyId(null)
     assemblyOptionsPromise.current = null
-    fileCountRef.current = files.length
+    fileCountRef.current = submitted.length
     try {
-      const result = await uppy.upload()
-      if (!result || result.failed?.length || !result.successful?.length) {
+      await uppy.upload()
+      // Uppy retries failed files first and can return a result for just the new files.
+      const completed = submitted.filter((id) => {
+        const file = uppy.getFile(id)
+        return file?.progress.uploadComplete && !file.error
+      })
+      if (completed.length) uppy.removeFiles(completed)
+      if (completed.length !== submitted.length) {
+        // Starting the new files clears the error used by Dashboard's status bar.
+        const error = uppy.getFiles().find((file) => file.error)?.error
+        if (error && !uppy.getState().error) uppy.setState({ error })
         throw new Error('UPLOAD_FAILED')
       }
-      setUploadSuccess({ id: crypto.randomUUID(), count: result.successful.length })
+      setUploadSuccess({ id: crypto.randomUUID(), count: completed.length })
       setError(null)
       setStage('complete')
-      uppy.clear()
     } catch (err) {
       setError(getUploadErrorCode(err))
       setStage('error')

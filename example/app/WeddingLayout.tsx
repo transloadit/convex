@@ -246,6 +246,11 @@ export const WeddingLayout = ({
       }
     },
   }
+  const dismissSuccess = () => {
+    // Removing a focused button does not reliably fire blur.
+    setSuccessFocused(false)
+    setVisibleSuccess(null)
+  }
   const payloadText = assemblyParams ? JSON.stringify(assemblyParams, null, 2) : null
   const notifications = Boolean(visibleSuccess || toasts?.length) && (
     <div className={`toast-stack${uploadOpen ? ' toast-inline' : ''}`} role="status">
@@ -276,11 +281,7 @@ export const WeddingLayout = ({
             type="button"
             className="toast-dismiss"
             {...holdSuccess}
-            onClick={() => {
-              // Removing a focused button does not reliably fire blur.
-              setSuccessFocused(false)
-              setVisibleSuccess(null)
-            }}
+            onClick={dismissSuccess}
             aria-label={t('upload.dismiss')}
           >
             ×
@@ -445,6 +446,7 @@ export const WeddingLayout = ({
           className="upload-fields"
           onSubmit={(event) => {
             event.preventDefault()
+            dismissSuccess()
             onUpload()
           }}
         >
