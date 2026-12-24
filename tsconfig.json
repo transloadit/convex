@@ -30,6 +30,7 @@
     "./package.json",
     "./src/**/*",
     "./scripts/**/*.ts",
+    "./test/api-coverage/**/*.ts",
     "./test/e2e/**/*.ts",
     "./vitest*.config.ts"
   ]

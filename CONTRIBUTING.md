@@ -243,6 +243,11 @@ Additional commands:
 - `yarn format` (Biome write)
 - `yarn typecheck` (tsc)
 - `yarn test` (Vitest unit tests)
+- `yarn api-coverage` (compares the requests this package sends with the public
+  [OpenAPI document](https://api2.transloadit.com/openapi.json), or a local copy named by
+  `TRANSLOADIT_OPENAPI`). A new public method needs a sample or a no-request reason in
+  `test/api-coverage/coverage.test.ts`. `yarn api-coverage:update` rewrites its baseline of supported
+  and missing operations. This is not part of `yarn check`, which stays offline.
 - `yarn verify:local` (deterministic browser gallery tests, no cloud credentials)
 - `yarn verify:cloud` (runs the browser flow against a deployed Next.js app)
 - `yarn deploy:cloud` (deploys a stable Convex backend for the demo app)

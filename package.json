@@ -40,6 +40,8 @@
     "verify:convex": "yarn verify:cloud",
     "deploy:cloud": "node scripts/deploy-cloud.ts",
     "demo:cleanup": "node scripts/cleanup-demo.ts",
+    "api-coverage": "vitest run --config vitest.api.config.ts",
+    "api-coverage:update": "API_COVERAGE_UPDATE=1 yarn api-coverage",
     "demo:media": "node scripts/generate-demo-media.ts",
     "example:dev": "node scripts/check-demo-package.ts && yarn workspace transloadit-convex-wedding-example dev",
     "example:build": "node scripts/check-demo-package.ts && yarn workspace transloadit-convex-wedding-example build",
