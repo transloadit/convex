@@ -1,7 +1,10 @@
 /// <reference types="vite/client" />
 
 import { createHmac } from 'node:crypto'
+import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { getConvexSize } from 'convex/values'
 import { convexTest } from 'convex-test'
 import { describe, expect, type Mock, test, vi } from 'vitest'
@@ -92,6 +95,67 @@ describe('Transloadit component lib', () => {
       }
     },
   )
+
+  describe.each([true, false])('Escape IDs in request paths, signed: %s', (signed) => {
+    const refresh = async (assemblyId: string) => {
+      const t = convexTest(schema, modules)
+      const targets: (string | undefined)[] = []
+      const server = createServer((request, response) => {
+        targets.push(request.url)
+        response.setHeader('content-type', 'application/json')
+        response.end(JSON.stringify({ assembly_id: 'asm_escaped', ok: 'ASSEMBLY_COMPLETED' }))
+      }).listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+      const realFetch = globalThis.fetch
+      // Only swap the origin, as text, so the path reaches the HTTP client untouched.
+      const fetchMock = vi.fn<typeof fetch>((input, init) =>
+        realFetch(String(input).replace('https://api2.transloadit.com', origin), init),
+      )
+      vi.stubGlobal('fetch', fetchMock)
+      vi.stubEnv('TRANSLOADIT_KEY', signed ? 'test-key' : undefined)
+      vi.stubEnv('TRANSLOADIT_SECRET', signed ? 'test-secret' : undefined)
+      try {
+        const error = await t.action(api.lib.refreshAssembly, { assemblyId }).then(
+          () => undefined,
+          (reason: unknown) => reason,
+        )
+        return { error, fetchMock, targets }
+      } finally {
+        vi.unstubAllGlobals()
+        vi.unstubAllEnvs()
+        server.closeAllConnections()
+        server.close()
+      }
+    }
+
+    test.each([
+      ['a/../b?c=d#e%2f', 'a%2F..%2Fb%3Fc=d%23e%252f'],
+      ['a b\\c@1', 'a%20b%5Cc@1'],
+      ["azAZ09-._~!$&'()*+,;=:@", "azAZ09-._~!$&'()*+,;=:@"],
+      ['"<>[]^`{|}é%40', '%22%3C%3E%5B%5D%5E%60%7B%7C%7D%C3%A9%2540'],
+      ['...', '...'],
+      ['%2e%2e/x', '%252e%252e%2Fx'],
+      ['0123456789abcdef0123456789abcdef', '0123456789abcdef0123456789abcdef'],
+    ])('refreshAssembly sends %j as one segment', async (assemblyId, segment) => {
+      const { error, targets } = await refresh(assemblyId)
+      expect(error).toBeUndefined()
+      expect(targets).toHaveLength(1)
+      const [path, ...query] = String(targets[0]).split('?')
+      expect(path).toBe(`/assemblies/${segment}`)
+      expect(query).toHaveLength(signed ? 1 : 0)
+    })
+
+    test.each(['', '.', '..', '%2e', '%2E', '.%2e', '%2E.', '%2e%2E'])(
+      'refreshAssembly rejects %j before a request',
+      async (assemblyId) => {
+        const { error, fetchMock, targets } = await refresh(assemblyId)
+        expect(fetchMock).not.toHaveBeenCalled()
+        expect(targets).toEqual([])
+        expect(String(error)).toContain('Transloadit status: Invalid Assembly ID')
+      },
+    )
+  })
 
   test('checks expected upload fields before persisting a refreshed assembly', async () => {
     const t = convexTest(schema, modules)

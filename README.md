@@ -85,6 +85,9 @@ field, with string values derived from the authenticated session and album on th
 If a value is missing or differs, the refresh fails before saving the Assembly, results or
 Storage receipts.
 
+An Assembly ID that comes from the browser is untrusted input. Check that it is 32 characters
+`a-z` and `0-9`, and that it belongs to the user, before you pass it to `refreshAssembly`.
+
 ```ts
 const expectedFields = { album, userId: guest.userId };
 await transloadit.refreshAssembly(ctx, assemblyId, { expectedFields });

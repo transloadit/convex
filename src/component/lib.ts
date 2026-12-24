@@ -161,6 +161,19 @@ const parseWebhookPayload = async (args: {
   return parseAssemblyPayload(payload)
 }
 
+// HTTP clients normalize dot segments away, even when encoded, so refuse those and empty IDs.
+const buildAssemblyUrl = (assemblyId: string): string => {
+  if (/^(?:\.|%2e){0,2}$/i.test(assemblyId)) {
+    throw transloaditError('status', 'Invalid Assembly ID')
+  }
+  // encodeURIComponent also escapes $&+,:;=@, which RFC 3986 allows in a path segment.
+  const segment = encodeURIComponent(assemblyId).replace(
+    /%(?:24|26|2B|2C|3A|3B|3D|40)/g,
+    decodeURIComponent,
+  )
+  return `${TRANSLOADIT_ASSEMBLY_URL}/${segment}`
+}
+
 const buildSignedAssemblyUrl = async (
   assemblyId: string,
   authKey: string,
@@ -173,7 +186,7 @@ const buildSignedAssemblyUrl = async (
     },
   })
   const signature = await signTransloaditParams(params, authSecret)
-  const url = new URL(`${TRANSLOADIT_ASSEMBLY_URL}/${assemblyId}`)
+  const url = new URL(buildAssemblyUrl(assemblyId))
   url.searchParams.set('signature', signature)
   url.searchParams.set('params', params)
   return url.toString()
@@ -587,7 +600,7 @@ export const refreshAssembly = action({
     const url =
       authKey && authSecret
         ? await buildSignedAssemblyUrl(assemblyId, authKey, authSecret)
-        : `${TRANSLOADIT_ASSEMBLY_URL}/${assemblyId}`
+        : buildAssemblyUrl(assemblyId)
 
     const response = await fetch(url, {
       headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
