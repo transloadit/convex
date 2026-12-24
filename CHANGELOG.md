@@ -1,5 +1,11 @@
 # @transloadit/convex
 
+## 0.8.1
+
+### Patch Changes
+
+- 3e60daf: IDs are now escaped in request addresses. An empty ID, `.` and `..` are refused before a request.
+
 ## 0.8.0
 
 ### Minor Changes
