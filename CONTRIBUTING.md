@@ -212,7 +212,9 @@ yarn demo:cleanup --older-than=24 --expected-prefix=convex-demo/YOUR-DEPLOYMENT/
 ```
 
 Remove `--dry-run` only after checking the target. This requires `CONVEX_URL`, `CONVEX_ADMIN_KEY`,
-`TRANSLOADIT_WORKSPACE`, `TRANSLOADIT_KEY` and `TRANSLOADIT_SECRET`. The scheduled job reuses the
+`TRANSLOADIT_WORKSPACE`, `TRANSLOADIT_KEY` and `TRANSLOADIT_SECRET`. The key needs `assemblies:read`,
+`assemblies:write`, `dam:read` and `dam:write`. In GitHub Actions it is a separate key, stored as
+`TRANSLOADIT_CLEANUP_KEY` and `TRANSLOADIT_CLEANUP_SECRET`. The scheduled job reuses the
 existing production deployment key as the admin key. Manual workflow dispatch defaults to dry-run.
 Each deletion checks both the historical receipt path and current asset path. R2 is untouched by
 expiry; its existing one-day lifecycle handles legacy public objects separately.
