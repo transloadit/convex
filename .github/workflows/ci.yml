@@ -306,6 +306,7 @@ jobs:
           PLAYWRIGHT_SKIP_INSTALL: "1"
           PLAYWRIGHT_CHROMIUM_CHANNEL: chrome
           VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
+          E2E_WEDDING_UPLOAD_CODE: ${{ secrets.E2E_WEDDING_UPLOAD_CODE }}
 
       - name: Save the journal for a cleanup retry
         if: always() && steps.verification.outcome != 'success' && steps.verification.outputs.journal != ''

@@ -110,7 +110,9 @@ Use the printed deployment URL (e.g. `https://<deployment>.convex.cloud`) as the
 - Vercel env var: `NEXT_PUBLIC_CONVEX_URL`
 
 The stable demo URL is the Vercel production URL (e.g. `https://convex-demo.transload.it`) and
-should be stored in the GitHub Actions secret `E2E_REMOTE_APP_URL`.
+should be stored in the GitHub Actions secret `E2E_REMOTE_APP_URL`. If the demo uses
+`WEDDING_UPLOAD_CODE`, store the same code in `E2E_WEDDING_UPLOAD_CODE` so that the production test can
+enter.
 
 ## Branch previews
 
