@@ -35,8 +35,8 @@ jobs:
           CONVEX_URL: ${{ secrets.E2E_REMOTE_CONVEX_URL }}
           # A deployment deploy key is also its admin key; reuse the production secret.
           CONVEX_ADMIN_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-          TRANSLOADIT_KEY: ${{ secrets.TRANSLOADIT_KEY }}
-          TRANSLOADIT_SECRET: ${{ secrets.TRANSLOADIT_SECRET }}
+          TRANSLOADIT_KEY: ${{ secrets.TRANSLOADIT_CLEANUP_KEY }}
+          TRANSLOADIT_SECRET: ${{ secrets.TRANSLOADIT_CLEANUP_SECRET }}
           TRANSLOADIT_WORKSPACE: ${{ vars.TRANSLOADIT_WORKSPACE }}
         run: yarn demo:cleanup --older-than=24 --expected-prefix=convex-demo/little-aardvark-87/wedding-gallery/ --dry-run
       - name: Expire media and drain the retry ledger
@@ -44,7 +44,7 @@ jobs:
         env:
           CONVEX_URL: ${{ secrets.E2E_REMOTE_CONVEX_URL }}
           CONVEX_ADMIN_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-          TRANSLOADIT_KEY: ${{ secrets.TRANSLOADIT_KEY }}
-          TRANSLOADIT_SECRET: ${{ secrets.TRANSLOADIT_SECRET }}
+          TRANSLOADIT_KEY: ${{ secrets.TRANSLOADIT_CLEANUP_KEY }}
+          TRANSLOADIT_SECRET: ${{ secrets.TRANSLOADIT_CLEANUP_SECRET }}
           TRANSLOADIT_WORKSPACE: ${{ vars.TRANSLOADIT_WORKSPACE }}
         run: yarn demo:cleanup --older-than=24 --expected-prefix=convex-demo/little-aardvark-87/wedding-gallery/

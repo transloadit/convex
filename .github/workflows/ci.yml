@@ -296,8 +296,8 @@ jobs:
         run: node scripts/verify-production.ts --expected-prefix=convex-demo/little-aardvark-87/wedding-gallery/
         env:
           CONVEX_ADMIN_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-          TRANSLOADIT_KEY: ${{ secrets.TRANSLOADIT_KEY }}
-          TRANSLOADIT_SECRET: ${{ secrets.TRANSLOADIT_SECRET }}
+          TRANSLOADIT_KEY: ${{ secrets.TRANSLOADIT_CLEANUP_KEY }}
+          TRANSLOADIT_SECRET: ${{ secrets.TRANSLOADIT_CLEANUP_SECRET }}
           TRANSLOADIT_WORKSPACE: ${{ vars.TRANSLOADIT_WORKSPACE }}
           E2E_REMOTE_APP_URL: ${{ secrets.E2E_REMOTE_APP_URL }}
           E2E_REMOTE_CONVEX_URL: ${{ secrets.E2E_REMOTE_CONVEX_URL }}
