@@ -15,12 +15,16 @@ const harness = (
     denied?: boolean
     failed?: boolean
     superseded?: boolean
+    reused?: boolean
+    lateEarlierStatus?: boolean
+    brokenPreview?: boolean
   } = {},
 ) => {
   let triggered = false
   let reads = 0
   let triggeredReads = 0
   let statusReads = 0
+  let reusedReads = 0
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input)
     if (url === hook) {
@@ -46,14 +50,29 @@ const harness = (
           }),
         )
       }
+      if (options.brokenPreview && !triggered) {
+        return json([{ ...deployment(5), environment: 'Preview' }, deployment(10)])
+      }
       if (triggered && ++triggeredReads === 1) return json([deployment(10)])
-      return json(triggered ? [deployment(20), deployment(10)] : [deployment(10)])
+      return json(
+        triggered && !options.reused ? [deployment(20), deployment(10)] : [deployment(10)],
+      )
     }
-    if (url.includes('/deployments/10/')) return json([{ state: 'success' }])
+    if (url.includes('/deployments/10/')) {
+      const earlier = { id: 1, state: 'success' }
+      if (options.lateEarlierStatus && triggeredReads > 1) {
+        return json([{ id: 2, state: 'failure' }, earlier])
+      }
+      if (!triggered || !options.reused || ++reusedReads === 1) return json([earlier])
+      return json([{ id: 2, state: options.failed ? 'failure' : 'success' }, earlier])
+    }
     if (url.includes('/deployments/20/')) {
       statusReads += 1
       return json([
-        { state: options.failed ? 'failure' : statusReads === 1 ? 'in_progress' : 'success' },
+        {
+          id: 2 + statusReads,
+          state: options.failed ? 'failure' : statusReads === 1 ? 'in_progress' : 'success',
+        },
       ])
     }
     throw new Error('Unexpected request: ' + url)
@@ -78,11 +97,31 @@ describe('production deployment verification', () => {
     const { run, fetcher } = harness()
     expect(await run()).toBe(20)
     expect(
-      fetcher.mock.calls.filter(([url]) => String(url).includes('/deployments/10/')),
-    ).toHaveLength(0)
-    expect(
       fetcher.mock.calls.filter(([url]) => String(url).includes('/deployments/20/')),
     ).toHaveLength(2)
+  })
+
+  test('waits for a new status when Vercel reuses the earlier deployment', async () => {
+    const { run, fetcher } = harness({ reused: true })
+    expect(await run()).toBe(10)
+    // One read before the hook, the unchanged earlier success, then the new one.
+    expect(
+      fetcher.mock.calls.filter(([url]) => String(url).includes('/deployments/10/')),
+    ).toHaveLength(3)
+  })
+
+  test('reports a failed rebuild on a reused deployment', async () => {
+    await expect(harness({ reused: true, failed: true }).run()).rejects.toThrow(
+      /deployment failed/i,
+    )
+  })
+
+  test('ignores a late status of an earlier build once a new deployment exists', async () => {
+    expect(await harness({ lateEarlierStatus: true }).run()).toBe(20)
+  })
+
+  test('does not read the statuses of previews', async () => {
+    expect(await harness({ brokenPreview: true }).run()).toBe(20)
   })
 
   test('does not trigger the branch hook for a superseded commit', async () => {

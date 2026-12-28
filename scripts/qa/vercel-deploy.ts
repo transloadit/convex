@@ -1,5 +1,5 @@
 type Deployment = { id: number; environment: string; sha: string }
-type DeploymentStatus = { state: string }
+type DeploymentStatus = { id: number; state: string }
 
 export type DeployOptions = {
   repository: string
@@ -50,9 +50,18 @@ export const deployVercel = async ({
       throw new Error('Production deployment superseded: main no longer points to ' + sha)
     }
   }
-  const listDeployments = () => read<Deployment[]>('/deployments?sha=' + sha)
+  const listDeployments = async () =>
+    (await read<Deployment[]>('/deployments?sha=' + sha)).filter(
+      (entry) => entry.sha === sha && entry.environment.toLowerCase() === 'production',
+    )
   await assertCurrent()
-  const existing = new Set((await listDeployments()).map((entry) => entry.id))
+  const readStatus = async (id: number) =>
+    (await read<DeploymentStatus[]>('/deployments/' + id + '/statuses'))[0]
+  // When the same commit is built again, Vercel adds a status to its earlier GitHub deployment
+  // instead of creating a new one. Only a status that is not listed here can belong to our build.
+  // A late status of an earlier build looks the same, but CI runs one production job at a time.
+  const earlier = new Map<number, number | undefined>()
+  for (const { id } of await listDeployments()) earlier.set(id, (await readStatus(id))?.id)
   // The existing deploy hook follows main. Refuse obsolete runs rather than silently verifying a
   // different revision. CI also cancels superseded runs; another push during polling fails promptly.
   await assertCurrent()
@@ -67,16 +76,13 @@ export const deployVercel = async ({
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     await assertCurrent()
-    const deployment = (await listDeployments()).find(
-      (entry) =>
-        !existing.has(entry.id) &&
-        entry.sha === sha &&
-        entry.environment.toLowerCase() === 'production',
-    )
-    if (deployment) {
-      const statuses = await read<DeploymentStatus[]>('/deployments/' + deployment.id + '/statuses')
-      if (statuses[0]?.state === 'success') return deployment.id
-      if (['failure', 'error'].includes(statuses[0]?.state)) {
+    const deployments = await listDeployments()
+    const created = deployments.filter((entry) => !earlier.has(entry.id))
+    for (const { id } of created.length > 0 ? created : deployments) {
+      const status = await readStatus(id)
+      if (!status || status.id === earlier.get(id)) continue
+      if (status.state === 'success') return id
+      if (['failure', 'error'].includes(status.state)) {
         throw new Error('Vercel production deployment failed')
       }
     }
