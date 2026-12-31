@@ -238,6 +238,21 @@ const describeApiError = (response: Response, body: unknown): string => {
   return `HTTP ${response.status}: ${JSON.stringify(details)}`
 }
 
+const readApiAnswer = async (
+  context: 'createAssembly' | 'status',
+  response: Response,
+): Promise<unknown> => {
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    // Such as an HTML page of a proxy. The parse error would quote it, without the HTTP status.
+    throw transloaditError(context, `HTTP ${response.status}: The answer could not be read as JSON`)
+  }
+  if (!response.ok) throw transloaditError(context, describeApiError(response, body))
+  return body
+}
+
 const applyAssemblyStatus = async (
   ctx: Pick<import('./_generated/server.ts').ActionCtx, 'runMutation'>,
   payload: AssemblyStatus,
@@ -521,10 +536,7 @@ export const createAssembly = action({
       },
     )
 
-    const data = (await response.json()) as Record<string, unknown>
-    if (!response.ok) {
-      throw transloaditError('createAssembly', describeApiError(response, data))
-    }
+    const data = (await readApiAnswer('createAssembly', response)) as Record<string, unknown>
 
     const assemblyId =
       typeof data.assembly_id === 'string'
@@ -656,10 +668,7 @@ export const refreshAssembly = action({
     const response = await fetchApi('status', url, {
       headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
     })
-    const payload = parseAssemblyPayload(await response.json())
-    if (!response.ok) {
-      throw transloaditError('status', describeApiError(response, payload))
-    }
+    const payload = parseAssemblyPayload(await readApiAnswer('status', response))
 
     // App wrappers can restrict refreshes before any status/results are persisted.
     for (const [field, expected] of Object.entries(args.expectedFields ?? {})) {

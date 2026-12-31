@@ -129,12 +129,14 @@ describe('Transloadit component lib', () => {
   )
 
   describe.each(['createAssembly', 'refreshAssembly'] as const)('%s errors', (method) => {
-    const failWith = async (status: number, body: unknown) => {
+    const failWith = async (status: number, body: unknown) =>
+      failWithResponse(Response.json(body, { status }))
+    const failWithResponse = async (response: Response) => {
       const t = convexTest(schema, modules)
       const config = { authKey: 'test-key', authSecret: 'test-secret' }
       vi.stubGlobal(
         'fetch',
-        vi.fn<typeof fetch>(async () => Response.json(body, { status })),
+        vi.fn<typeof fetch>(async () => response),
       )
       try {
         await (method === 'createAssembly'
@@ -164,6 +166,21 @@ describe('Transloadit component lib', () => {
         results: { resized: [{ ssl_url: 'https://example.com/file.jpg' }] },
       })
       expect(message).toBe(`Transloadit ${context}: HTTP 400: ${JSON.stringify(details)}`)
+    })
+
+    test.each([
+      [502, '<html><h1>Bad Gateway</h1></html>'],
+      [503, ''],
+      [200, '<html>Welcome</html>'],
+    ])('keep the HTTP status %i of an answer that is not JSON', async (status, body) => {
+      const message = await failWithResponse(new Response(body, { status }))
+      expect(message).toBe(
+        `Transloadit ${context}: HTTP ${status}: The answer could not be read as JSON`,
+      )
+    })
+
+    test('keep the HTTP status of JSON that is not an Assembly', async () => {
+      expect(await failWith(500, null)).toBe(`Transloadit ${context}: HTTP 500: {}`)
     })
 
     test('keep the time to wait after a rate limit', async () => {
