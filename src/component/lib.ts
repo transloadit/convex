@@ -223,6 +223,21 @@ const fetchApi = async (
   throw transloaditError(context, 'The API redirected too many times')
 }
 
+// Only what explains the error, as JSON because apps may read fields from the text. The rest of the
+// answer can be a whole Assembly status, with its URLs, fields, uploads and results.
+const describeApiError = (response: Response, body: unknown): string => {
+  const { error, message, reason, assembly_id, info } = (body ?? {}) as Record<string, unknown>
+  const retryIn = (info as { retryIn?: unknown } | null | undefined)?.retryIn
+  const details = {
+    error,
+    message,
+    reason,
+    assembly_id,
+    info: retryIn === undefined ? undefined : { retryIn },
+  }
+  return `HTTP ${response.status}: ${JSON.stringify(details)}`
+}
+
 const applyAssemblyStatus = async (
   ctx: Pick<import('./_generated/server.ts').ActionCtx, 'runMutation'>,
   payload: AssemblyStatus,
@@ -508,7 +523,7 @@ export const createAssembly = action({
 
     const data = (await response.json()) as Record<string, unknown>
     if (!response.ok) {
-      throw transloaditError('createAssembly', `HTTP ${response.status}: ${JSON.stringify(data)}`)
+      throw transloaditError('createAssembly', describeApiError(response, data))
     }
 
     const assemblyId =
@@ -643,7 +658,7 @@ export const refreshAssembly = action({
     })
     const payload = parseAssemblyPayload(await response.json())
     if (!response.ok) {
-      throw transloaditError('status', `HTTP ${response.status}: ${JSON.stringify(payload)}`)
+      throw transloaditError('status', describeApiError(response, payload))
     }
 
     // App wrappers can restrict refreshes before any status/results are persisted.

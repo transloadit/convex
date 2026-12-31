@@ -128,6 +128,51 @@ describe('Transloadit component lib', () => {
     },
   )
 
+  describe.each(['createAssembly', 'refreshAssembly'] as const)('%s errors', (method) => {
+    const failWith = async (status: number, body: unknown) => {
+      const t = convexTest(schema, modules)
+      const config = { authKey: 'test-key', authSecret: 'test-secret' }
+      vi.stubGlobal(
+        'fetch',
+        vi.fn<typeof fetch>(async () => Response.json(body, { status })),
+      )
+      try {
+        await (method === 'createAssembly'
+          ? t.action(api.lib.createAssembly, { config, templateId: 'test-template' })
+          : t.action(api.lib.refreshAssembly, { config, assemblyId: 'asm_failed' }))
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+      throw new Error('Expected an API error')
+    }
+    const context = method === 'createAssembly' ? 'createAssembly' : 'status'
+
+    test('name the problem, without the rest of the answer', async () => {
+      const details = {
+        error: 'INVALID_FILE_META_DATA',
+        message: 'The file could not be read',
+        reason: 'Unknown format',
+        assembly_id: 'asm_failed',
+      }
+      const message = await failWith(400, {
+        ...details,
+        assembly_ssl_url: 'https://api2-test.transloadit.com/assemblies/asm_failed',
+        fields: { guest: 'Ada' },
+        uploads: [],
+        results: { resized: [{ ssl_url: 'https://example.com/file.jpg' }] },
+      })
+      expect(message).toBe(`Transloadit ${context}: HTTP 400: ${JSON.stringify(details)}`)
+    })
+
+    test('keep the time to wait after a rate limit', async () => {
+      const limit = { error: 'RATE_LIMIT_REACHED', message: 'Slow down', info: { retryIn: 12 } }
+      const message = await failWith(413, { ...limit, info: { retryIn: 12, other: 'detail' } })
+      expect(message).toBe(`Transloadit ${context}: HTTP 413: ${JSON.stringify(limit)}`)
+    })
+  })
+
   describe('API redirects', () => {
     const config = { authKey: 'test-key', authSecret: 'test-secret' }
 
