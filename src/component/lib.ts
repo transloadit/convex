@@ -192,6 +192,37 @@ const buildSignedAssemblyUrl = async (
   return url.toString()
 }
 
+const MAX_API_REDIRECTS = 5
+
+/** Sends an API request. Redirects are only followed on the same host, port and protocol. */
+const fetchApi = async (
+  context: 'createAssembly' | 'status',
+  url: string,
+  init: RequestInit,
+): Promise<Response> => {
+  let target = new URL(url)
+  let options = init
+  for (let redirects = 0; redirects <= MAX_API_REDIRECTS; redirects++) {
+    const response = await fetch(target.href, { ...options, redirect: 'manual' })
+    const location = response.headers.get('location')
+    if (![301, 302, 303, 307, 308].includes(response.status) || !location) return response
+
+    const next = new URL(location, target)
+    if (next.origin !== target.origin) {
+      throw transloaditError(
+        context,
+        `HTTP ${response.status}: The API redirected to another host, port or protocol`,
+      )
+    }
+    target = next
+    // As fetch does: only 307 and 308 send the form again.
+    if (response.status < 307) options = { ...options, method: 'GET', body: null }
+    // The new address may have dropped the query of the first request.
+    if (options.method === 'POST') target.searchParams.set('redirect', 'false')
+  }
+  throw transloaditError(context, 'The API redirected too many times')
+}
+
 const applyAssemblyStatus = async (
   ctx: Pick<import('./_generated/server.ts').ActionCtx, 'runMutation'>,
   payload: AssemblyStatus,
@@ -465,11 +496,15 @@ export const createAssembly = action({
     }
 
     // Without this, a Template with a `redirect_url` is answered with a redirect to that page.
-    const response = await fetch(`${TRANSLOADIT_ASSEMBLY_URL}?redirect=false`, {
-      method: 'POST',
-      headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
-      body: formData,
-    })
+    const response = await fetchApi(
+      'createAssembly',
+      `${TRANSLOADIT_ASSEMBLY_URL}?redirect=false`,
+      {
+        method: 'POST',
+        headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
+        body: formData,
+      },
+    )
 
     const data = (await response.json()) as Record<string, unknown>
     if (!response.ok) {
@@ -603,7 +638,7 @@ export const refreshAssembly = action({
         ? await buildSignedAssemblyUrl(assemblyId, authKey, authSecret)
         : buildAssemblyUrl(assemblyId)
 
-    const response = await fetch(url, {
+    const response = await fetchApi('status', url, {
       headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
     })
     const payload = parseAssemblyPayload(await response.json())

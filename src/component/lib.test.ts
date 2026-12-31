@@ -128,6 +128,90 @@ describe('Transloadit component lib', () => {
     },
   )
 
+  describe('API redirects', () => {
+    const config = { authKey: 'test-key', authSecret: 'test-secret' }
+
+    // The API host is a local server; any other host is reached as it is.
+    const run = async (
+      method: 'createAssembly' | 'refreshAssembly',
+      status: number,
+      location: (otherOrigin: string) => string,
+    ) => {
+      const t = convexTest(schema, modules)
+      const requests: { host: 'api' | 'other'; method?: string; url?: string; body: string }[] = []
+      const listen = async (host: 'api' | 'other', redirect?: () => string) => {
+        const server = createServer(async (request, response) => {
+          let body = ''
+          for await (const chunk of request) body += chunk
+          requests.push({ host, method: request.method, url: request.url, body })
+          if (redirect && !request.url?.startsWith('/moved')) {
+            response.writeHead(status, { location: redirect() }).end()
+            return
+          }
+          response.setHeader('content-type', 'application/json')
+          response.end(JSON.stringify({ assembly_id: 'asm_moved', ok: 'ASSEMBLY_COMPLETED' }))
+        }).listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        return { server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
+      }
+      const other = await listen('other')
+      const apiHost = await listen('api', () => location(other.origin))
+      const realFetch = globalThis.fetch
+      vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+        realFetch(input.replace('https://api2.transloadit.com', apiHost.origin), init),
+      )
+      try {
+        const error = await (method === 'createAssembly'
+          ? t.action(api.lib.createAssembly, { config, templateId: 'test-template' })
+          : t.action(api.lib.refreshAssembly, { config, assemblyId: 'asm_moved' })
+        ).then(
+          () => undefined,
+          (reason: unknown) => reason,
+        )
+        const saved = await t.query(api.lib.getAssemblyStatus, { assemblyId: 'asm_moved' })
+        return { error, requests, saved }
+      } finally {
+        vi.unstubAllGlobals()
+        for (const { server } of [other, apiHost]) {
+          server.closeAllConnections()
+          server.close()
+        }
+      }
+    }
+
+    describe.each(['createAssembly', 'refreshAssembly'] as const)('%s', (method) => {
+      test.each([301, 302, 303, 307, 308])(
+        'does not follow a %i to another host',
+        async (status) => {
+          const { error, requests, saved } = await run(method, status, (other) => `${other}/moved`)
+          expect(requests.map(({ host }) => host)).toEqual(['api'])
+          expect(String(error)).toContain(`HTTP ${status}: The API redirected to another host`)
+          expect(saved).toBeNull()
+        },
+      )
+
+      test.each([301, 302, 303, 307, 308])('follows a %i on the same host', async (status) => {
+        const { error, requests, saved } = await run(method, status, () => '/moved?to=here')
+        expect(error).toBeUndefined()
+        expect(requests).toHaveLength(2)
+        const sendsForm = method === 'createAssembly' && status >= 307
+        expect(requests[1]).toMatchObject({
+          host: 'api',
+          method: sendsForm ? 'POST' : 'GET',
+          url: sendsForm ? '/moved?to=here&redirect=false' : '/moved?to=here',
+        })
+        expect(requests[1]?.body.includes('test-template')).toBe(sendsForm)
+        expect(saved).not.toBeNull()
+      })
+
+      test('stops after five redirects', async () => {
+        const { error, requests } = await run(method, 302, () => '/again')
+        expect(String(error)).toContain('The API redirected too many times')
+        expect(requests).toHaveLength(6)
+      })
+    })
+  })
+
   describe.each([true, false])('Escape IDs in request paths, signed: %s', (signed) => {
     const refresh = async (assemblyId: string) => {
       const t = convexTest(schema, modules)
