@@ -43,7 +43,7 @@ describe('Transloadit component lib', () => {
 
       expect(result.assemblyId).toBe('asm_created')
       const request = getRequest(fetchMock)
-      expect(request.url).toBe('https://api2.transloadit.com/assemblies')
+      expect(request.url).toBe('https://api2.transloadit.com/assemblies?redirect=false')
       expect(request.method).toBe('POST')
       expect(request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
       const formData = await request.formData()
@@ -60,6 +60,38 @@ describe('Transloadit component lib', () => {
       expect(formData.get('tus_num_expected_upload_files')).toBe('2')
       expect(request.headers.get('Transloadit-Client')).toBe(expectedClient)
       expect(await t.query(api.lib.getAssemblyStatus, { assemblyId: 'asm_created' })).not.toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('createAssembly saves an Assembly whose Template has a redirect_url', async () => {
+    const t = convexTest(schema, modules)
+    const status = {
+      assembly_id: 'asm_redirect_url',
+      ok: 'ASSEMBLY_UPLOADING',
+      redirect_url: 'https://example.com/thanks',
+    }
+    // As the API does: only `redirect=false` in the query gives a plain answer.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (input, init) => {
+        const { searchParams } = new URL(new Request(input, init).url)
+        return searchParams.get('redirect') === 'false'
+          ? Response.json(status)
+          : new Response('<h1>Thanks</h1>', { headers: { 'content-type': 'text/html' } })
+      }),
+    )
+
+    try {
+      const result = await t.action(api.lib.createAssembly, {
+        config: { authKey: 'test-key', authSecret: 'test-secret' },
+        templateId: 'template-with-redirect-url',
+      })
+      expect(result).toEqual({ assemblyId: 'asm_redirect_url', data: status })
+      expect(
+        await t.query(api.lib.getAssemblyStatus, { assemblyId: 'asm_redirect_url' }),
+      ).toMatchObject({ ok: 'ASSEMBLY_UPLOADING', templateId: 'template-with-redirect-url' })
     } finally {
       vi.unstubAllGlobals()
     }
@@ -95,6 +127,138 @@ describe('Transloadit component lib', () => {
       }
     },
   )
+
+  describe.each(['createAssembly', 'refreshAssembly'] as const)('%s errors', (method) => {
+    const failWith = async (status: number, body: unknown) =>
+      failWithResponse(Response.json(body, { status }))
+    const failWithResponse = async (response: Response) => {
+      const t = convexTest(schema, modules)
+      const config = { authKey: 'test-key', authSecret: 'test-secret' }
+      vi.stubGlobal(
+        'fetch',
+        vi.fn<typeof fetch>(async () => response),
+      )
+      try {
+        await (method === 'createAssembly'
+          ? t.action(api.lib.createAssembly, { config, templateId: 'test-template' })
+          : t.action(api.lib.refreshAssembly, { config, assemblyId: 'asm_failed' }))
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+      throw new Error('Expected an API error')
+    }
+    const context = method === 'createAssembly' ? 'createAssembly' : 'status'
+
+    test('name the problem, without the rest of the answer', async () => {
+      const details = {
+        error: 'INVALID_FILE_META_DATA',
+        message: 'The file could not be read',
+        reason: 'Unknown format',
+        assembly_id: 'asm_failed',
+      }
+      const message = await failWith(400, {
+        ...details,
+        assembly_ssl_url: 'https://api2-test.transloadit.com/assemblies/asm_failed',
+        fields: { guest: 'Ada' },
+        uploads: [],
+        results: { resized: [{ ssl_url: 'https://example.com/file.jpg' }] },
+      })
+      expect(message).toBe(`Transloadit ${context}: HTTP 400: ${JSON.stringify(details)}`)
+    })
+
+    test.each([
+      [502, '<html><h1>Bad Gateway</h1></html>'],
+      [503, ''],
+      [200, '<html>Welcome</html>'],
+    ])('keep the HTTP status %i of an answer that is not JSON', async (status, body) => {
+      const message = await failWithResponse(new Response(body, { status }))
+      expect(message).toBe(
+        `Transloadit ${context}: HTTP ${status}: The answer could not be read as JSON`,
+      )
+    })
+
+    test('keep the HTTP status of JSON that is not an Assembly', async () => {
+      expect(await failWith(500, null)).toBe(`Transloadit ${context}: HTTP 500: {}`)
+    })
+
+    test('leave out values that are not a text', async () => {
+      const message = await failWith(400, {
+        error: 'BAD',
+        reason: { results: 'https://example.com' },
+      })
+      expect(message).toBe(`Transloadit ${context}: HTTP 400: {"error":"BAD"}`)
+    })
+
+    test('keep the time to wait after a rate limit', async () => {
+      const limit = { error: 'RATE_LIMIT_REACHED', message: 'Slow down', info: { retryIn: 12 } }
+      const message = await failWith(413, { ...limit, info: { retryIn: 12, other: 'detail' } })
+      expect(message).toBe(`Transloadit ${context}: HTTP 413: ${JSON.stringify(limit)}`)
+    })
+  })
+
+  describe('API redirects', () => {
+    const config = { authKey: 'test-key', authSecret: 'test-secret' }
+
+    // The API host is a local server; any other host is reached as it is.
+    const run = async (
+      method: 'createAssembly' | 'refreshAssembly',
+      status: number,
+      location: (otherOrigin: string) => string,
+    ) => {
+      const t = convexTest(schema, modules)
+      const requests: ('api' | 'other')[] = []
+      const listen = async (host: 'api' | 'other', redirect?: () => string) => {
+        const server = createServer((request, response) => {
+          request.resume()
+          requests.push(host)
+          if (redirect && request.url !== '/moved') {
+            response.writeHead(status, { location: redirect() }).end()
+            return
+          }
+          response.setHeader('content-type', 'application/json')
+          response.end(JSON.stringify({ assembly_id: 'asm_moved', ok: 'ASSEMBLY_COMPLETED' }))
+        }).listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        return { server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
+      }
+      const other = await listen('other')
+      const apiHost = await listen('api', () => location(other.origin))
+      const realFetch = globalThis.fetch
+      vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+        realFetch(input.replace('https://api2.transloadit.com', apiHost.origin), init),
+      )
+      try {
+        const error = await (method === 'createAssembly'
+          ? t.action(api.lib.createAssembly, { config, templateId: 'test-template' })
+          : t.action(api.lib.refreshAssembly, { config, assemblyId: 'asm_moved' })
+        ).then(
+          () => undefined,
+          (reason: unknown) => reason,
+        )
+        const saved = await t.query(api.lib.getAssemblyStatus, { assemblyId: 'asm_moved' })
+        return { error, requests, saved }
+      } finally {
+        vi.unstubAllGlobals()
+        for (const { server } of [other, apiHost]) {
+          server.closeAllConnections()
+          server.close()
+        }
+      }
+    }
+
+    describe.each(['createAssembly', 'refreshAssembly'] as const)('%s', (method) => {
+      test.each([301, 302, 303, 307, 308])('does not follow a %i', async (status) => {
+        for (const location of [(other: string) => `${other}/moved`, () => '/moved']) {
+          const { error, requests, saved } = await run(method, status, location)
+          expect(requests).toEqual(['api'])
+          expect(String(error)).toContain(`HTTP ${status}: The answer could not be read as JSON`)
+          expect(saved).toBeNull()
+        }
+      })
+    })
+  })
 
   describe.each([true, false])('Escape IDs in request paths, signed: %s', (signed) => {
     const refresh = async (assemblyId: string) => {

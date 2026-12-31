@@ -192,6 +192,37 @@ const buildSignedAssemblyUrl = async (
   return url.toString()
 }
 
+// Only what explains the error, as JSON because apps may read fields from the text. The rest of the
+// answer can be a whole Assembly status, with its URLs, fields, uploads and results.
+const describeApiError = (response: Response, body: unknown): string => {
+  const { error, message, reason, assembly_id, info } = (body ?? {}) as Record<string, unknown>
+  const retryIn = (info as { retryIn?: unknown } | null | undefined)?.retryIn
+  const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+  const details = {
+    error: text(error),
+    message: text(message),
+    reason: text(reason),
+    assembly_id: text(assembly_id),
+    info: typeof retryIn === 'number' ? { retryIn } : undefined,
+  }
+  return `HTTP ${response.status}: ${JSON.stringify(details)}`
+}
+
+const readApiAnswer = async (
+  context: 'createAssembly' | 'status',
+  response: Response,
+): Promise<unknown> => {
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    // Such as an HTML page of a proxy. The parse error would quote it, without the HTTP status.
+    throw transloaditError(context, `HTTP ${response.status}: The answer could not be read as JSON`)
+  }
+  if (!response.ok) throw transloaditError(context, describeApiError(response, body))
+  return body
+}
+
 const applyAssemblyStatus = async (
   ctx: Pick<import('./_generated/server.ts').ActionCtx, 'runMutation'>,
   payload: AssemblyStatus,
@@ -464,16 +495,15 @@ export const createAssembly = action({
       formData.append('tus_num_expected_upload_files', String(args.numExpectedUploadFiles))
     }
 
-    const response = await fetch(TRANSLOADIT_ASSEMBLY_URL, {
+    // Without this, a Template with a `redirect_url` is answered with a redirect to that page.
+    const response = await fetch(`${TRANSLOADIT_ASSEMBLY_URL}?redirect=false`, {
       method: 'POST',
       headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
       body: formData,
+      redirect: 'manual', // The API has no redirects of its own, so any 3xx is an error below.
     })
 
-    const data = (await response.json()) as Record<string, unknown>
-    if (!response.ok) {
-      throw transloaditError('createAssembly', `HTTP ${response.status}: ${JSON.stringify(data)}`)
-    }
+    const data = (await readApiAnswer('createAssembly', response)) as Record<string, unknown>
 
     const assemblyId =
       typeof data.assembly_id === 'string'
@@ -604,11 +634,9 @@ export const refreshAssembly = action({
 
     const response = await fetch(url, {
       headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
+      redirect: 'manual',
     })
-    const payload = parseAssemblyPayload(await response.json())
-    if (!response.ok) {
-      throw transloaditError('status', `HTTP ${response.status}: ${JSON.stringify(payload)}`)
-    }
+    const payload = parseAssemblyPayload(await readApiAnswer('status', response))
 
     // App wrappers can restrict refreshes before any status/results are persisted.
     for (const [field, expected] of Object.entries(args.expectedFields ?? {})) {
