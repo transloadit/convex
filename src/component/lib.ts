@@ -192,48 +192,18 @@ const buildSignedAssemblyUrl = async (
   return url.toString()
 }
 
-const MAX_API_REDIRECTS = 5
-
-/** Sends an API request. Redirects are only followed on the same host, port and protocol. */
-const fetchApi = async (
-  context: 'createAssembly' | 'status',
-  url: string,
-  init: RequestInit,
-): Promise<Response> => {
-  let target = new URL(url)
-  let options = init
-  for (let redirects = 0; redirects <= MAX_API_REDIRECTS; redirects++) {
-    const response = await fetch(target.href, { ...options, redirect: 'manual' })
-    const location = response.headers.get('location')
-    if (![301, 302, 303, 307, 308].includes(response.status) || !location) return response
-
-    const next = new URL(location, target)
-    if (next.origin !== target.origin) {
-      throw transloaditError(
-        context,
-        `HTTP ${response.status}: The API redirected to another host, port or protocol`,
-      )
-    }
-    target = next
-    // As fetch does: only 307 and 308 send the form again.
-    if (response.status < 307) options = { ...options, method: 'GET', body: null }
-    // The new address may have dropped the query of the first request.
-    if (options.method === 'POST') target.searchParams.set('redirect', 'false')
-  }
-  throw transloaditError(context, 'The API redirected too many times')
-}
-
 // Only what explains the error, as JSON because apps may read fields from the text. The rest of the
 // answer can be a whole Assembly status, with its URLs, fields, uploads and results.
 const describeApiError = (response: Response, body: unknown): string => {
   const { error, message, reason, assembly_id, info } = (body ?? {}) as Record<string, unknown>
   const retryIn = (info as { retryIn?: unknown } | null | undefined)?.retryIn
+  const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
   const details = {
-    error,
-    message,
-    reason,
-    assembly_id,
-    info: retryIn === undefined ? undefined : { retryIn },
+    error: text(error),
+    message: text(message),
+    reason: text(reason),
+    assembly_id: text(assembly_id),
+    info: typeof retryIn === 'number' ? { retryIn } : undefined,
   }
   return `HTTP ${response.status}: ${JSON.stringify(details)}`
 }
@@ -526,15 +496,12 @@ export const createAssembly = action({
     }
 
     // Without this, a Template with a `redirect_url` is answered with a redirect to that page.
-    const response = await fetchApi(
-      'createAssembly',
-      `${TRANSLOADIT_ASSEMBLY_URL}?redirect=false`,
-      {
-        method: 'POST',
-        headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
-        body: formData,
-      },
-    )
+    const response = await fetch(`${TRANSLOADIT_ASSEMBLY_URL}?redirect=false`, {
+      method: 'POST',
+      headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
+      body: formData,
+      redirect: 'manual', // The API has no redirects of its own, so any 3xx is an error below.
+    })
 
     const data = (await readApiAnswer('createAssembly', response)) as Record<string, unknown>
 
@@ -665,8 +632,9 @@ export const refreshAssembly = action({
         ? await buildSignedAssemblyUrl(assemblyId, authKey, authSecret)
         : buildAssemblyUrl(assemblyId)
 
-    const response = await fetchApi('status', url, {
+    const response = await fetch(url, {
       headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
+      redirect: 'manual',
     })
     const payload = parseAssemblyPayload(await readApiAnswer('status', response))
 

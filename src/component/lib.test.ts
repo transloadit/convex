@@ -183,6 +183,14 @@ describe('Transloadit component lib', () => {
       expect(await failWith(500, null)).toBe(`Transloadit ${context}: HTTP 500: {}`)
     })
 
+    test('leave out values that are not a text', async () => {
+      const message = await failWith(400, {
+        error: 'BAD',
+        reason: { results: 'https://example.com' },
+      })
+      expect(message).toBe(`Transloadit ${context}: HTTP 400: {"error":"BAD"}`)
+    })
+
     test('keep the time to wait after a rate limit', async () => {
       const limit = { error: 'RATE_LIMIT_REACHED', message: 'Slow down', info: { retryIn: 12 } }
       const message = await failWith(413, { ...limit, info: { retryIn: 12, other: 'detail' } })
@@ -200,13 +208,12 @@ describe('Transloadit component lib', () => {
       location: (otherOrigin: string) => string,
     ) => {
       const t = convexTest(schema, modules)
-      const requests: { host: 'api' | 'other'; method?: string; url?: string; body: string }[] = []
+      const requests: ('api' | 'other')[] = []
       const listen = async (host: 'api' | 'other', redirect?: () => string) => {
-        const server = createServer(async (request, response) => {
-          let body = ''
-          for await (const chunk of request) body += chunk
-          requests.push({ host, method: request.method, url: request.url, body })
-          if (redirect && !request.url?.startsWith('/moved')) {
+        const server = createServer((request, response) => {
+          request.resume()
+          requests.push(host)
+          if (redirect && request.url !== '/moved') {
             response.writeHead(status, { location: redirect() }).end()
             return
           }
@@ -242,34 +249,13 @@ describe('Transloadit component lib', () => {
     }
 
     describe.each(['createAssembly', 'refreshAssembly'] as const)('%s', (method) => {
-      test.each([301, 302, 303, 307, 308])(
-        'does not follow a %i to another host',
-        async (status) => {
-          const { error, requests, saved } = await run(method, status, (other) => `${other}/moved`)
-          expect(requests.map(({ host }) => host)).toEqual(['api'])
-          expect(String(error)).toContain(`HTTP ${status}: The API redirected to another host`)
+      test.each([301, 302, 303, 307, 308])('does not follow a %i', async (status) => {
+        for (const location of [(other: string) => `${other}/moved`, () => '/moved']) {
+          const { error, requests, saved } = await run(method, status, location)
+          expect(requests).toEqual(['api'])
+          expect(String(error)).toContain(`HTTP ${status}: The answer could not be read as JSON`)
           expect(saved).toBeNull()
-        },
-      )
-
-      test.each([301, 302, 303, 307, 308])('follows a %i on the same host', async (status) => {
-        const { error, requests, saved } = await run(method, status, () => '/moved?to=here')
-        expect(error).toBeUndefined()
-        expect(requests).toHaveLength(2)
-        const sendsForm = method === 'createAssembly' && status >= 307
-        expect(requests[1]).toMatchObject({
-          host: 'api',
-          method: sendsForm ? 'POST' : 'GET',
-          url: sendsForm ? '/moved?to=here&redirect=false' : '/moved?to=here',
-        })
-        expect(requests[1]?.body.includes('test-template')).toBe(sendsForm)
-        expect(saved).not.toBeNull()
-      })
-
-      test('stops after five redirects', async () => {
-        const { error, requests } = await run(method, 302, () => '/again')
-        expect(String(error)).toContain('The API redirected too many times')
-        expect(requests).toHaveLength(6)
+        }
       })
     })
   })
