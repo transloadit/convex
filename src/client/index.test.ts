@@ -1,10 +1,16 @@
 import { createHmac } from 'node:crypto'
+import { inspect } from 'node:util'
 import { anyApi, componentsGeneric } from 'convex/server'
 import { convexTest } from 'convex-test'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import componentSchema from '../component/schema.ts'
 import { modules } from '../test/index.ts'
-import { makeTransloaditAPI, Transloadit, type TransloaditComponent } from './index.ts'
+import {
+  makeTransloaditAPI,
+  Transloadit,
+  type TransloaditComponent,
+  type TransloaditConfig,
+} from './index.ts'
 import type { RunActionCtx, RunQueryCtx } from './types.ts'
 
 beforeEach(() => vi.stubEnv('TRANSLOADIT_WORKSPACE', undefined))
@@ -147,6 +153,98 @@ describe('operation-scoped credentials', () => {
     expect(runAction.mock.calls[1]?.[1]).toEqual({
       config: { authKey: 'explicit-key', authSecret: 'updated-secret' },
     })
+  })
+})
+
+describe('printing the client', () => {
+  // Convex's console.log uses object-inspect: it calls an object's own `inspect` function, and
+  // otherwise reads all enumerable properties, getters included.
+  const convexLog = (value: unknown): string => {
+    if (typeof value !== 'object' || value === null) return String(value)
+    if ('inspect' in value && typeof value.inspect === 'function') return value.inspect()
+    const entries = Object.entries(value).filter(([key]) => key !== 'component')
+    return `{ ${entries.map(([key, item]) => `${key}: ${convexLog(item)}`).join(', ')} }`
+  }
+
+  test.each([
+    ['options', { authKey: 'my-key', authSecret: 'my-secret', storageWorkspace: 'my-workspace' }],
+    ['environment', undefined],
+  ])('leaves out the Auth Secret from the %s', (_source, options) => {
+    vi.stubEnv('TRANSLOADIT_KEY', options ? undefined : 'my-key')
+    vi.stubEnv('TRANSLOADIT_SECRET', options ? undefined : 'my-secret')
+    vi.stubEnv('TRANSLOADIT_WORKSPACE', options ? undefined : 'my-workspace')
+    const client = new Transloadit(component, options)
+    const printers: ((value: unknown) => string)[] = [JSON.stringify, convexLog, inspect]
+    for (const print of printers) {
+      for (const value of [client, client.config]) {
+        expect(print(value)).not.toContain('my-secret')
+      }
+    }
+    for (const print of [JSON.stringify, convexLog]) {
+      expect(print(client.config)).toBe('{"authKey":"my-key","storageWorkspace":"my-workspace"}')
+    }
+  })
+
+  test('keeps copies of the config complete', () => {
+    const options = { authKey: 'my-key', authSecret: 'my-secret', storageWorkspace: 'my-workspace' }
+    expect({ ...new Transloadit(component, options).config }).toStrictEqual(options)
+  })
+
+  test.each([
+    ['a copy', (config: TransloaditConfig) => ({ ...config })],
+    ['a frozen copy', (config: TransloaditConfig) => Object.freeze({ ...config })],
+    ['the same object', (config: TransloaditConfig) => config],
+  ])('leaves out the Auth Secret after setting the config to %s', async (_name, change) => {
+    const credentials = { authKey: 'my-key', authSecret: 'my-secret' }
+    const client = new Transloadit(component, credentials)
+    client.config = change(client.config)
+    for (const value of [client, client.config]) {
+      expect(JSON.stringify(value)).toContain('my-key')
+      expect(JSON.stringify(value)).not.toContain('my-secret')
+      expect(convexLog(value)).not.toContain('my-secret')
+      expect(inspect(value)).not.toContain('my-secret')
+    }
+    const runAction = vi.fn<RunActionCtx['runAction']>()
+    const ctx = {
+      runAction,
+      runQuery: vi.fn<RunQueryCtx['runQuery']>(),
+      runMutation: vi.fn<RunActionCtx['runMutation']>(),
+    }
+    await client.createAssemblyOptions(ctx, {})
+    expect(runAction.mock.calls[0]?.[1]).toEqual({ config: credentials })
+  })
+
+  test.each([
+    ['plain', (config: TransloaditConfig) => config],
+    ['sealed', (config: TransloaditConfig) => Object.seal(config)],
+  ])('a %s config that the app sets stays its own object, also after updates', (_name, change) => {
+    const own = change({ authKey: 'my-key', authSecret: 'my-secret', storageWorkspace: 'one' })
+    const client = new Transloadit(component)
+    client.config = own
+    own.authSecret = 'new-secret'
+    expect(client.config.authSecret).toBe('new-secret')
+    client.config.authKey = 'new-key'
+    client.config.storageWorkspace = 'two'
+    expect(JSON.parse(JSON.stringify(own))).toEqual({
+      authKey: 'new-key',
+      authSecret: 'new-secret',
+      storageWorkspace: 'two',
+    })
+  })
+
+  test('reads the credentials of a frozen config only when they are needed', () => {
+    let authSecret: string | undefined
+    const client = new Transloadit(component)
+    client.config = Object.freeze({
+      authKey: 'my-key',
+      get authSecret() {
+        if (!authSecret) throw new Error('Not loaded yet')
+        return authSecret
+      },
+    })
+    authSecret = 'my-secret'
+    expect(client.config.authSecret).toBe('my-secret')
+    expect(JSON.stringify(client)).not.toContain('my-secret')
   })
 })
 

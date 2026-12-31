@@ -25,7 +25,8 @@ The class's writable `config` API and explicit credential overrides remain suppo
 credentials resolve when an operation needs them, so local receipt reads and codegen need neither
 an Assembly key nor a secret. Webhook handlers need only the secret; signing and refresh need both.
 Reading or copying `client.config` also evaluates its credential getters and can throw if credentials
-are absent. Do not serialize that credential-bearing object into logs or browser data.
+are absent. `JSON.stringify` and Convex's `console.log` leave the Auth Secret out of the client and its
+`config`, but copies such as `{ ...client.config }` contain it. Do not write those to logs or browser data.
 
 ## Typed helpers (raw payload parsing)
 
