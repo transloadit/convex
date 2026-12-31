@@ -1,5 +1,17 @@
 # @transloadit/convex
 
+## 0.8.2
+
+### Patch Changes
+
+- 399c552: `createAssembly` and `refreshAssembly` no longer follow redirects. A redirect now throws an error.
+- 399c552: API errors from `createAssembly` and `refreshAssembly` are shorter. The text still starts with the HTTP
+  status, followed by JSON with `error`, `message`, `reason`, `assembly_id` and `info.retryIn`, if the API
+  sent them. Other fields of the answer, such as Assembly URLs, `fields`, `uploads` and `results`, are left out.
+  If the answer is not JSON, the text is the HTTP status with a short message.
+- 399c552: `createAssembly` now works with a Template that has a `redirect_url`. The call returns the Assembly and
+  saves it, instead of following the redirect. The component itself does not visit the `redirect_url`.
+
 ## 0.8.1
 
 ### Patch Changes
