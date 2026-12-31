@@ -43,7 +43,7 @@ describe('Transloadit component lib', () => {
 
       expect(result.assemblyId).toBe('asm_created')
       const request = getRequest(fetchMock)
-      expect(request.url).toBe('https://api2.transloadit.com/assemblies')
+      expect(request.url).toBe('https://api2.transloadit.com/assemblies?redirect=false')
       expect(request.method).toBe('POST')
       expect(request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
       const formData = await request.formData()
@@ -60,6 +60,38 @@ describe('Transloadit component lib', () => {
       expect(formData.get('tus_num_expected_upload_files')).toBe('2')
       expect(request.headers.get('Transloadit-Client')).toBe(expectedClient)
       expect(await t.query(api.lib.getAssemblyStatus, { assemblyId: 'asm_created' })).not.toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('createAssembly saves an Assembly whose Template has a redirect_url', async () => {
+    const t = convexTest(schema, modules)
+    const status = {
+      assembly_id: 'asm_redirect_url',
+      ok: 'ASSEMBLY_UPLOADING',
+      redirect_url: 'https://example.com/thanks',
+    }
+    // As the API does: only `redirect=false` in the query gives a plain answer.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (input, init) => {
+        const { searchParams } = new URL(new Request(input, init).url)
+        return searchParams.get('redirect') === 'false'
+          ? Response.json(status)
+          : new Response('<h1>Thanks</h1>', { headers: { 'content-type': 'text/html' } })
+      }),
+    )
+
+    try {
+      const result = await t.action(api.lib.createAssembly, {
+        config: { authKey: 'test-key', authSecret: 'test-secret' },
+        templateId: 'template-with-redirect-url',
+      })
+      expect(result).toEqual({ assemblyId: 'asm_redirect_url', data: status })
+      expect(
+        await t.query(api.lib.getAssemblyStatus, { assemblyId: 'asm_redirect_url' }),
+      ).toMatchObject({ ok: 'ASSEMBLY_UPLOADING', templateId: 'template-with-redirect-url' })
     } finally {
       vi.unstubAllGlobals()
     }

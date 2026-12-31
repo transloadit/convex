@@ -464,7 +464,8 @@ export const createAssembly = action({
       formData.append('tus_num_expected_upload_files', String(args.numExpectedUploadFiles))
     }
 
-    const response = await fetch(TRANSLOADIT_ASSEMBLY_URL, {
+    // Without this, a Template with a `redirect_url` is answered with a redirect to that page.
+    const response = await fetch(`${TRANSLOADIT_ASSEMBLY_URL}?redirect=false`, {
       method: 'POST',
       headers: { 'Transloadit-Client': TRANSLOADIT_CLIENT },
       body: formData,
