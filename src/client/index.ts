@@ -143,39 +143,6 @@ export type { AssemblyOptions, AssemblyResponse, AssemblyResultResponse, CreateA
 export { vAssemblyOptions }
 
 /**
- * Reads and writes the given config, but leaves the Auth Secret out of JSON and of console.log. Node.js
- * does not print the values of getters; Convex does, unless there is an `inspect` function. The
- * helpers are not enumerable, so that copies of the config stay plain and complete.
- */
-function hideSecret(config: TransloaditConfig): TransloaditConfig {
-  const toJSON = () => ({ authKey: config.authKey, storageWorkspace: config.storageWorkspace })
-  const wrapper: TransloaditConfig = {
-    get authKey() {
-      return config.authKey
-    },
-    set authKey(value) {
-      config.authKey = value
-    },
-    get authSecret() {
-      return config.authSecret
-    },
-    set authSecret(value) {
-      config.authSecret = value
-    },
-    get storageWorkspace() {
-      return config.storageWorkspace
-    },
-    set storageWorkspace(value) {
-      config.storageWorkspace = value
-    },
-  }
-  return Object.defineProperties(wrapper, {
-    toJSON: { value: toJSON },
-    inspect: { value: () => JSON.stringify(toJSON()) },
-  })
-}
-
-/**
  * @deprecated Prefer `Transloadit` for new code.
  */
 export class TransloaditClient {
@@ -202,14 +169,6 @@ export class TransloaditClient {
       },
       storageWorkspace: config?.storageWorkspace ?? optionalEnv('TRANSLOADIT_WORKSPACE'),
     }
-    let current = hideSecret(this.config)
-    Object.defineProperty(this, 'config', {
-      enumerable: true,
-      get: () => current,
-      set: (value: TransloaditConfig) => {
-        current = hideSecret(value)
-      },
-    })
   }
 
   private get storage(): StorageConfig | undefined {
